@@ -1,0 +1,1 @@
+- [ ] add linter enforcing reading order (public functions first)

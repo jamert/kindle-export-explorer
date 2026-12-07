@@ -15,7 +15,9 @@ from zipfile import BadZipFile
 from zipfile import Path as ZipPath
 from zipfile import ZipFile, is_zipfile
 
-_MISSING = {"", "not available", "not applicable", "null", "none"}
+from . import dataset
+
+clean = dataset.clean
 _OWNER_TYPES = {"item owner", "sample owner"}
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
@@ -26,6 +28,7 @@ class ExportError(ValueError):
 
 
 type ExportPath = Path | ZipPath
+CustomerRelationshipIndexSourceRecord = dataset.CustomerRelationshipIndexSourceRecord
 
 
 # Canonical output model
@@ -467,28 +470,6 @@ def _process_digital_ownership_records(
         catalog.put_digital_content_ownership_record(record)
 
 
-@dataclass(frozen=True, slots=True)
-class CustomerRelationshipIndexSourceRecord:
-    asin: str
-    product_name: str
-    resource_type: str
-    ownership_type: str
-    sortable_title: str
-    sortable_author_name: str
-    marketplace: str
-    series_title: str
-    position_in_collection: str
-
-    def is_owned_item(self) -> bool:
-        return self.resource_type == "ITEM" and self.ownership_type in {
-            "Item Owner",
-            "Sample Owner",
-        }
-
-    def is_sample(self) -> bool:
-        return self.ownership_type == "Sample Owner"
-
-
 def _process_customer_relationship_index_records(
     files: ExportFiles,
     selector: BooksSelector,
@@ -498,17 +479,7 @@ def _process_customer_relationship_index_records(
         files.root,
         files.named("CustomerRelationshipIndex"),
     ):
-        record = CustomerRelationshipIndexSourceRecord(
-            asin=clean(row.get("ASIN")),
-            product_name=clean(row.get("Product Name")),
-            resource_type=clean(row.get("Resource Type")),
-            ownership_type=clean(row.get("Ownership Type")),
-            sortable_title=clean(row.get("Sortable Title")),
-            sortable_author_name=clean(row.get("Sortable Author Name")),
-            marketplace=clean(row.get("Marketplace")),
-            series_title=clean(row.get("Series Title")),
-            position_in_collection=clean(row.get("Position In Collection")),
-        )
+        record = dataset.parse_cri(row)
 
         if not selector.asin(record.asin) or not record.is_owned_item():
             continue
@@ -1022,13 +993,6 @@ class SourceRecordCatalog:
 
 
 # Parsing and export-format details
-
-
-def clean(value: object) -> str:
-    if value is None:
-        return ""
-    result = str(value).strip()
-    return "" if result.casefold() in _MISSING else result
 
 
 def parse_series_position(value: object) -> int | None:

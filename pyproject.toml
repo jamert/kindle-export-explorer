@@ -56,7 +56,9 @@ exclude = [
 ]
 
 [tool.pytest.ini_options]
+addopts = ["--doctest-modules"]
 pythonpath = ["."]
+testpaths = ["tests", "scripts/verify_dataset_parsers.py"]
 
 [tool.kindle-export-explorer.file-io-boundaries]
 source-roots = ["src/kindle_export_explorer"]
