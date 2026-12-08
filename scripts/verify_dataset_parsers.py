@@ -90,7 +90,7 @@ def _record_issues(record: object) -> list[str]:
     return issues
 
 
-def _verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
+def verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
     paths = files.named(name)
     if not paths:
         print(f"{name}: no matching CSV files (skipped)")
@@ -190,7 +190,7 @@ def main() -> int:
         files = ExportFiles(Path(export_path))
         passed = True
         for name, parse in declared_parsers():
-            if not _verify_dataset(files, name, parse):
+            if not verify_dataset(files, name, parse):
                 passed = False
     except (ExportError, OSError, UnicodeError, csv.Error) as exc:
         print(f"Cannot verify export: {exc}", file=sys.stderr)
