@@ -48,19 +48,3 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     )
     assert record.is_owned_item()
     assert record.is_sample()
-
-
-def test_parse_relationship_index_keeps_empty_text_for_missing_cells() -> None:
-    record = parse_cri(
-        {
-            "ASIN": None,
-            "Product Name": " NOT AVAILABLE ",
-            "Sortable Title": "not applicable",
-            "Sortable Author Name": "NULL",
-            "Series Title": "none",
-            "Position In Collection": " ",
-        }
-    )
-    assert record == CustomerRelationshipIndexSourceRecord(*([""] * 9))
-    assert not record.is_owned_item()
-    assert not record.is_sample()

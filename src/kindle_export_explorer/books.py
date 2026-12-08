@@ -17,7 +17,6 @@ from zipfile import ZipFile, is_zipfile
 
 from . import dataset
 
-clean = dataset.clean
 _OWNER_TYPES = {"item owner", "sample owner"}
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
@@ -993,6 +992,12 @@ class SourceRecordCatalog:
 
 
 # Parsing and export-format details
+
+
+def clean(value: object) -> str:
+    text = "" if value is None else str(value).strip()
+    missing = ("not available", "not applicable", "null", "none")
+    return "" if text.casefold() in missing else text
 
 
 def parse_series_position(value: object) -> int | None:

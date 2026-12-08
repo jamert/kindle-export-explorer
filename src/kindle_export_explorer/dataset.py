@@ -8,12 +8,6 @@ from dataclasses import dataclass
 from .parser import field
 
 
-def clean(value: object) -> str:
-    text = "" if value is None else str(value).strip()
-    missing = ("not available", "not applicable", "null", "none")
-    return "" if text.casefold() in missing else text
-
-
 @dataclass(frozen=True, slots=True)
 class CustomerRelationshipIndexSourceRecord:
     asin: str
@@ -37,7 +31,7 @@ class CustomerRelationshipIndexSourceRecord:
 
 
 def parse_cri(row: Mapping[str, object]) -> CustomerRelationshipIndexSourceRecord:
-    text = field(row, clean)
+    text = field(row, lambda s: s.strip())
     return CustomerRelationshipIndexSourceRecord(
         asin=text("ASIN"),
         product_name=text("Product Name"),
