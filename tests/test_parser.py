@@ -1,5 +1,7 @@
 from dataclasses import dataclass, field
 
+import pytest
+
 from kindle_export_explorer.parser import col, parser_for
 
 
@@ -14,3 +16,39 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     parse = parser_for(ExampleRecord)
     record = parse({"Book Title": " Title ", "ID": " 42 ", "Notes": ""})
     assert record == ExampleRecord("Title", "42", "")
+
+
+def test_parser_for_rejects_non_dataclasses() -> None:
+    with pytest.raises(TypeError, match="expected a dataclass"):
+        parser_for(str)
+
+
+def test_parser_for_rejects_integer_fields_at_construction() -> None:
+    @dataclass
+    class Book:
+        title: str
+        pages: int
+
+    with pytest.raises(TypeError, match=r"Book\.pages: unsupported field type .*int"):
+        parser_for(Book)
+
+
+def test_parser_for_rejects_optional_fields_at_construction() -> None:
+    @dataclass
+    class Book:
+        title: str | None
+
+    with pytest.raises(
+        TypeError, match=r"Book\.title: unsupported field type str \| None"
+    ):
+        parser_for(Book)
+
+
+def test_parser_for_ignores_fields_excluded_from_init() -> None:
+    @dataclass
+    class Book:
+        title: str
+        pages: int = field(init=False, default=0)
+
+    parse = parser_for(Book)
+    assert parse({"Title": "Example", "Pages": "42"}) == Book("Example")
