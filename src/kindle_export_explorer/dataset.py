@@ -3,14 +3,14 @@ Source record descriptions and parsers definitions for used datasets.
 """
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field, fields
 
 from .parser import col
 
 
 @dataclass(frozen=True, slots=True)
 class CustomerRelationshipIndexSourceRecord:
-    asin: str
+    asin: str = field(metadata=col("ASIN"))
     product_name: str
     resource_type: str
     ownership_type: str
@@ -30,16 +30,14 @@ class CustomerRelationshipIndexSourceRecord:
         return self.ownership_type == "Sample Owner"
 
 
-def parse_cri(row: Mapping[str, object]) -> CustomerRelationshipIndexSourceRecord:
-    text = col(row, lambda s: s.strip())
+def parse_cri(row: Mapping[str, str]) -> CustomerRelationshipIndexSourceRecord:
+    kwargs = {}
+    for f in fields(CustomerRelationshipIndexSourceRecord):
+        key_override: str | None = f.metadata.get("column")
+        key = key_override or " ".join(map(str.capitalize, f.name.split("_")))
+        if value := row.get(key):
+            value = value.strip()
+        kwargs[f.name] = value
     return CustomerRelationshipIndexSourceRecord(
-        asin=text("ASIN"),
-        product_name=text("Product Name"),
-        resource_type=text("Resource Type"),
-        ownership_type=text("Ownership Type"),
-        sortable_title=text("Sortable Title"),
-        sortable_author_name=text("Sortable Author Name"),
-        marketplace=text("Marketplace"),
-        series_title=text("Series Title"),
-        position_in_collection=text("Position In Collection"),
+        **kwargs,  # pyright: ignore[reportUnknownArgumentType]
     )

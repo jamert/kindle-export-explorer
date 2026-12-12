@@ -1,20 +1,8 @@
-from typing import assert_type
-
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
     parse_cri,
 )
-from kindle_export_explorer.parser import col
-
-
-def test_column_reader_converts_only_requested_cells() -> None:
-    def length(value: str) -> int:
-        assert value == "abc"
-        return len(value)
-
-    column = col({"valid": "abc", "unused": 0}, length)
-    assert assert_type(column("valid"), int) == 3
 
 
 def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
