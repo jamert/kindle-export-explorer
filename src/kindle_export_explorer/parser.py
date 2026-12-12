@@ -12,8 +12,8 @@ def col(name: str) -> dict[str, str]:
     return {"column": name}
 
 
-def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T]:
-    """Build a CSV row parser for a source record dataclass."""
+def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str | None]], T]:
+    """Build a CSV row parser that maps missing cells to empty strings."""
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
 
@@ -25,11 +25,10 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T]:
                 map(str.capitalize, field.name.split("_"))
             )
 
-    def parse(row: Mapping[str, str]) -> T:
-        kwargs: dict[str, str | None] = {}
+    def parse(row: Mapping[str, str | None]) -> T:
+        kwargs: dict[str, str] = {}
         for name, column in columns.items():
-            value = row.get(column)
-            kwargs[name] = value.strip() if value is not None else None
+            kwargs[name] = (row.get(column) or "").strip()
         return record_type(**kwargs)
 
     # Keep generated parsers discoverable by scripts/verify_dataset_parsers.py.
