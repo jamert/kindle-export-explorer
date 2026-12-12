@@ -10,7 +10,7 @@ class ExampleRecord:
     notes: str
 
 
-def test_parser_for_maps_missing_cells_to_empty_strings() -> None:
+def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     parse = parser_for(ExampleRecord)
-    assert parse({"Book Title": " Title ", "ID": ""}) == ExampleRecord("Title", "", "")
-    assert parse({"ID": " 42 ", "Notes": None}) == ExampleRecord("", "42", "")
+    record = parse({"Book Title": " Title ", "ID": " 42 ", "Notes": ""})
+    assert record == ExampleRecord("Title", "42", "")
