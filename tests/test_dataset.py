@@ -5,15 +5,15 @@ from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
     parse_cri,
 )
-from kindle_export_explorer.parser import field
+from kindle_export_explorer.parser import col
 
 
 def test_column_reader_converts_only_requested_cells() -> None:
-    def length(value: object) -> int:
-        assert isinstance(value, str)
+    def length(value: str) -> int:
+        assert value == "abc"
         return len(value)
 
-    column = field({"valid": "abc", "unused": 0}, length)
+    column = col({"valid": "abc", "unused": 0}, length)
     assert assert_type(column("valid"), int) == 3
 
 

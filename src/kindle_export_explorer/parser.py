@@ -5,7 +5,7 @@ Small internal framework for making parsers for source records.
 from collections.abc import Callable, Mapping
 
 
-def field[T](row: Mapping[str, object], f: Callable[[str], T]) -> Callable[[str], T]:
+def col[T](row: Mapping[str, object], f: Callable[[str], T]) -> Callable[[str], T]:
     """Convert the requested cell to text, using empty text for absent values."""
 
     def read(name: str) -> T:

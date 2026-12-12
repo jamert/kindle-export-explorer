@@ -5,7 +5,7 @@ Source record descriptions and parsers definitions for used datasets.
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from .parser import field
+from .parser import col
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,7 +31,7 @@ class CustomerRelationshipIndexSourceRecord:
 
 
 def parse_cri(row: Mapping[str, object]) -> CustomerRelationshipIndexSourceRecord:
-    text = field(row, lambda s: s.strip())
+    text = col(row, lambda s: s.strip())
     return CustomerRelationshipIndexSourceRecord(
         asin=text("ASIN"),
         product_name=text("Product Name"),
