@@ -1149,7 +1149,7 @@ def _csv_rows(
         try:
             with path.open(encoding="utf-8-sig", newline="") as stream:
                 source_path = normalize_sharded_path(root, path)
-                for row in csv.DictReader(stream):
+                for row in csv.DictReader(stream, restval=""):
                     if predicate is None or predicate(row):
                         yield source_path, row
         except (OSError, UnicodeError, csv.Error) as exc:

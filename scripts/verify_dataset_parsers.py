@@ -73,7 +73,7 @@ def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
             end = reader.line_num
             line = str(start) if start == end else f"{start}-{end}"
             row = {
-                name: cells[i] if i < len(cells) else None
+                name: cells[i] if i < len(cells) else ""
                 for i, name in enumerate(headers)
             }
             yield line, row
