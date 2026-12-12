@@ -6,6 +6,10 @@ dist/
 wheels/
 *.egg-info
 
+# Test coverage data
+.coverage
+.coverage.*
+
 # Virtual environments
 .venv
 .python-version

@@ -21,6 +21,7 @@ dev = [
     "pre-commit>=4.6.2",
     "pyright>=1.1.411",
     "pytest>=9.1.1",
+    "pytest-cov>=7",
     "ruff>=0.16.8",
 ]
 
@@ -56,9 +57,15 @@ exclude = [
 ]
 
 [tool.pytest.ini_options]
-addopts = ["--doctest-modules"]
+addopts = ["--doctest-modules", "--cov", "--cov-report=term-missing"]
 pythonpath = ["."]
 testpaths = ["tests", "scripts/verify_dataset_parsers.py"]
+
+[tool.coverage.run]
+branch = true
+# The sys.monitoring core reads source during execution, tripping the file I/O guard.
+core = "ctrace"
+source = ["src/kindle_export_explorer"]
 
 [tool.kindle-export-explorer.file-io-boundaries]
 source-roots = ["src/kindle_export_explorer"]

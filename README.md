@@ -224,7 +224,15 @@ uv run pre-commit install
 ```
 
 The hooks run the test suite with `KINDLE_EXPORT_PATH` unset, Pyright, isort,
-and Ruff. Run the same checks across the repository manually with:
+and Ruff. Pytest collects branch coverage for `src/kindle_export_explorer` by
+default and reports missing lines and branches in the terminal. To run just the
+test suite:
+
+```console
+env -u KINDLE_EXPORT_PATH uv run pytest
+```
+
+Run all hooks across the repository manually with:
 
 ```console
 uv run pre-commit run --all-files
