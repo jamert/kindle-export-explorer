@@ -1,3 +1,5 @@
+import pytest
+
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
@@ -32,7 +34,17 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         sortable_author_name="Writer, A",
         marketplace="amazon.com",
         series_title="Series B000000001",
-        position_in_collection="2",
+        position_in_collection=2,
     )
     assert record.is_owned_item()
     assert record.is_sample()
+
+
+@pytest.mark.parametrize("value", ["", "Not Available"])
+def test_parse_cri_missing_position(value: str) -> None:
+    assert parse_cri({"Position In Collection": value}).position_in_collection is None
+
+
+def test_parse_cri_rejects_unrecognized_position_marker() -> None:
+    with pytest.raises(ValueError, match="Not Applicable"):
+        parse_cri({"Position In Collection": "Not Applicable"})

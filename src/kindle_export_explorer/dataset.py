@@ -17,7 +17,7 @@ class CustomerRelationshipIndexSourceRecord:
     sortable_author_name: str
     marketplace: str
     series_title: str
-    position_in_collection: str
+    position_in_collection: int | None = field(metadata=col(missing="Not Available"))
 
     def is_owned_item(self) -> bool:
         return self.resource_type == "ITEM" and self.ownership_type in {

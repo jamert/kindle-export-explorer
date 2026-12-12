@@ -871,9 +871,10 @@ class SourceRecordCatalog:
             if record.marketplace:
                 metadata.marketplaces.add(record.marketplace)
             series_title, series_asin = split_series_title_and_asin(record.series_title)
+            position = record.position_in_collection
             metadata.set_series(
                 series_title,
-                record.position_in_collection,
+                str(position) if isinstance(position, int) else "",
                 10,
                 series_asin,
             )

@@ -33,7 +33,7 @@ def test_parser_for_rejects_integer_fields_at_construction() -> None:
         parser_for(Book)
 
 
-def test_parser_for_rejects_optional_fields_at_construction() -> None:
+def test_parser_for_rejects_optional_strings_at_construction() -> None:
     @dataclass
     class Book:
         title: str | None
@@ -42,6 +42,22 @@ def test_parser_for_rejects_optional_fields_at_construction() -> None:
         TypeError, match=r"Book\.title: unsupported field type str \| None"
     ):
         parser_for(Book)
+
+
+def test_optional_integer_markers_are_local_to_each_field() -> None:
+    @dataclass
+    class Book:
+        pages: int | None = field(
+            metadata=col("Page Count", missing={"unknown", "N/A"})
+        )
+        edition: int | None
+
+    parse = parser_for(Book)
+    assert parse({"Page Count": "100", "Edition": ""}) == Book(100, None)
+    assert parse({"Page Count": " unknown ", "Edition": "2"}) == Book(None, 2)
+    assert parse({"Page Count": "N/A", "Edition": "0"}) == Book(None, 0)
+    with pytest.raises(ValueError, match="unknown"):
+        parse({"Page Count": "100", "Edition": "unknown"})
 
 
 def test_parser_for_ignores_fields_excluded_from_init() -> None:
