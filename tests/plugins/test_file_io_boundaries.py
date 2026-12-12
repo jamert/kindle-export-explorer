@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from coverage.python import read_python_source
 
 from tests.plugins.file_io_boundaries import (
     ApplicationFrame,
@@ -64,6 +65,28 @@ def test_aggregates_reads_without_configured_boundary(tmp_path: Path) -> None:
 
     assert sum(guard.violations.values()) == 2
     assert {violation.target for violation in guard.violations} == {repr(str(path))}
+
+
+def test_ignores_only_coverage_read_of_same_source_file(tmp_path: Path) -> None:
+    source = tmp_path / "module.py"
+    source.write_bytes(b"value = 1\n")
+    guard = FileIOBoundaryPlugin(
+        FileIOConfiguration(
+            source_roots=(Path(__file__).parent,),
+            allowed_reads=frozenset(),
+        ),
+    )
+
+    guard.install()
+    try:
+        assert read_python_source(str(source)) == b"value = 1\n"
+        assert not guard.violations
+        assert source.read_bytes() == b"value = 1\n"
+    finally:
+        guard.disable()
+
+    assert sum(guard.violations.values()) == 1
+    assert {violation.target for violation in guard.violations} == {repr(str(source))}
 
 
 def test_configuration_allows_omitting_write_boundaries(tmp_path: Path) -> None:

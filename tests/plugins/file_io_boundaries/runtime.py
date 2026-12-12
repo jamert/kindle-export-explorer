@@ -104,8 +104,21 @@ class RuntimeReadMonitor:
         if not self._active:
             return
         target = audit_read_target(event, arguments)
-        if target is not None:
-            self._notify(target)
+        if target is None or self._known_exclusions(event, inspect.currentframe()):
+            return
+        self._notify(target)
+
+    @staticmethod
+    def _known_exclusions(event: str, audit_frame: FrameType | None) -> bool:
+        caller = audit_frame.f_back if audit_frame else None
+        # Coverage reads source from a branch callback while application
+        # frames are still on the stack. Match only the direct opener.
+        return (
+            event == "open"
+            and caller is not None
+            and caller.f_globals.get("__name__") == "coverage.python"
+            and caller.f_code.co_qualname == "read_python_source"
+        )
 
     def _monitor_call(
         self,

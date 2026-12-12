@@ -63,8 +63,6 @@ testpaths = ["tests", "scripts/verify_dataset_parsers.py"]
 
 [tool.coverage.run]
 branch = true
-# The sys.monitoring core reads source during execution, tripping the file I/O guard.
-core = "ctrace"
 source = ["src/kindle_export_explorer"]
 
 [tool.kindle-export-explorer.file-io-boundaries]
