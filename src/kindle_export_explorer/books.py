@@ -18,7 +18,6 @@ from zipfile import ZipFile, is_zipfile
 from . import dataset
 from .parser import Rejected
 
-_OWNER_TYPES = {"item owner", "sample owner"}
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
 
