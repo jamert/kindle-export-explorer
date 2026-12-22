@@ -7,7 +7,7 @@ from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
 from enum import StrEnum
 from types import NoneType, UnionType
-from typing import get_args, get_type_hints
+from typing import cast, get_args, get_type_hints
 
 __all__ = ["Rejected", "RejectionReason", "col", "parser_for"]
 
@@ -25,11 +25,13 @@ class Column:
 
 
 def col(
-    name: str | None = None, *, missing: str | AbstractSet[str] = frozenset()
+    name: str | None = None, *, missing: str | AbstractSet[str] | None = None
 ) -> dict[str, str | frozenset[str] | None]:
-    """Override a field's CSV column name or specify its missing-value markers."""
-    markers = {missing} if isinstance(missing, str) else missing
-    return {"column": name, "missing": frozenset(markers)}
+    """Override a field's CSV header or replace all dataset missing-value markers."""
+    if isinstance(missing, str):
+        missing = {missing}
+    markers = None if missing is None else frozenset(missing)
+    return {"column": name, "missing": markers}
 
 
 class RejectionReason(StrEnum):
@@ -45,15 +47,18 @@ class Rejected:
 def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
     """Build a parser for CSV-based source record.
 
-    Absent columns, blanks and configured markers become None for optional
-    fields and filter the row for required fields.
+    No missing markers are implicit. Include "" in MISSING to treat blanks as missing.
+    An explicit col(missing=...) replaces the dataset markers for that field.
+    Missing values become None for optional fields and filter the row otherwise.
     """
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
 
-    hints = get_type_hints(record_type)
+    dataset_missing = _make_string_set(record_type, "MISSING")
+
     columns: dict[str, Column] = {}
     converters: dict[str, Converter] = {}
+    hints = get_type_hints(record_type)
     for field in fields(record_type):
         # ignore fields with init=False
         if not field.init:
@@ -79,20 +84,22 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         # use explicit column name or convert field name by word capitalization
         override: str | None = field.metadata.get("column")
         header = override or " ".join(map(str.capitalize, field.name.split("_")))
-        # TODO: decide how to handle missing markers on str fields.
-        # TODO: decide on "" behavior after finalizing optional fields
-        missing: frozenset[str] = field.metadata.get("missing", frozenset())
-        columns[field.name] = Column(header, optional, missing | {""})
+
+        # an explicit empty missing set on field level disables dataset-level missing values
+        missing: frozenset[str] | None = field.metadata.get("missing")
+        if missing is None:
+            missing = dataset_missing
+        columns[field.name] = Column(header, optional, missing)
 
     def parse(row: Mapping[str, str]) -> T | Rejected:
         kwargs: dict[str, Cell] = {}
         for name, column in columns.items():
             value = row.get(column.header, "").strip()
 
-            # process empty values
+            # process explicitly configured missing values
             if value in column.missing:
-                # if type signature is T | None then we allow empty values as None
-                # otherwise the record is rejected as expclitly filtered
+                # if type signature is T | None then we allow missing values as None
+                # otherwise the record is rejected as explicitly filtered
                 if not column.optional:
                     return Rejected(RejectionReason.FILTER)
                 value = None
@@ -113,3 +120,19 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     parse.__module__ = record_type.__module__
     parse.__annotations__["return"] = record_type | Rejected
     return parse
+
+
+def _make_string_set(record_type: type, attribute: str) -> frozenset[str]:
+    value: object = getattr(record_type, attribute, frozenset[str]())
+    if isinstance(value, str):
+        return frozenset({value})
+
+    error = f"{record_type.__name__}.{attribute} must be a str or set of strings"
+    if not isinstance(value, AbstractSet):
+        raise TypeError(error)
+    markers: set[str] = set()
+    for marker in cast(AbstractSet[object], value):
+        if not isinstance(marker, str):
+            raise TypeError(error)
+        markers.add(marker)
+    return frozenset(markers)

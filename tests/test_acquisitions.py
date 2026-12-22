@@ -83,6 +83,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
             "Relationship Creation Date",
             "Product Name",
             "Marketplace",
+            "Position In Collection",
         ],
         [
             [
@@ -92,6 +93,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "2024-01-03T12:00:01Z",
                 "Ebook",
                 "amazon.com",
+                "Not Available",
             ],
             [
                 "PRINT",
@@ -100,6 +102,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "2023-02-01T09:00:00Z",
                 "Print",
                 "amazon.com",
+                "Not Available",
             ],
             [
                 "PRINT",
@@ -108,6 +111,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "2023-02-02T09:00:00Z",
                 "Print",
                 "amazon.com",
+                "Not Available",
             ],
         ],
     )

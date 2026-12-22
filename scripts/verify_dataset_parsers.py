@@ -167,9 +167,10 @@ def main() -> int:
     ...     with ZipFile(path, "w") as archive:
     ...         archive.writestr(
     ...             "Kindle/data/CustomerRelationshipIndex.1.csv",
-    ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace\n"
-    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com\n"
-    ...             "Not Available,Not Available,LIST,List Owner,amazon.com\n",
+    ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
+    ...             "Position In Collection\n"
+    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com,Not Available\n"
+    ...             "Not Available,Not Available,LIST,List Owner,amazon.com,Not Available\n",
     ...         )
     ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):

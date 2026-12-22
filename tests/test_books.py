@@ -250,6 +250,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
             "Ownership Type",
             "Sortable Author Name",
             "Marketplace",
+            "Position In Collection",
         ],
         [
             [
@@ -259,6 +260,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
                 "Item Owner",
                 "Writer, Primary",
                 "amazon.com",
+                "Not Available",
             ]
         ],
     )
@@ -411,6 +413,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
             "Sortable Title",
             "Sortable Author Name",
             "Marketplace",
+            "Position In Collection",
         ],
         [
             [
@@ -421,6 +424,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
                 "Example, The",
                 "Writer, Ada",
                 "www.amazon.co.uk",
+                "Not Available",
             ],
             [
                 "PRINT",
@@ -430,6 +434,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
                 "Example, The",
                 "Writer, Ada",
                 "www.amazon.com",
+                "Not Available",
             ],
         ],
     )
@@ -473,10 +478,31 @@ def test_format_filters_kindle_and_print_from_provenance_not_asin(
     write_csv(
         tmp_path,
         "uli/CustomerRelationshipIndex.1.csv",
-        ["ASIN", "Product Name", "Resource Type", "Ownership Type", "Marketplace"],
         [
-            ["1234567890", "Numeric Kindle Book", "ITEM", "Item Owner", "amazon.com"],
-            ["B0PRINT123", "Everything Fat Loss", "ITEM", "Item Owner", "amazon.com"],
+            "ASIN",
+            "Product Name",
+            "Resource Type",
+            "Ownership Type",
+            "Marketplace",
+            "Position In Collection",
+        ],
+        [
+            [
+                "1234567890",
+                "Numeric Kindle Book",
+                "ITEM",
+                "Item Owner",
+                "amazon.com",
+                "Not Available",
+            ],
+            [
+                "B0PRINT123",
+                "Everything Fat Loss",
+                "ITEM",
+                "Item Owner",
+                "amazon.com",
+                "Not Available",
+            ],
         ],
     )
 
@@ -655,8 +681,15 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     write_csv(
         tmp_path,
         "uli/CustomerRelationshipIndex.csv",
-        ["ASIN", "Product Name", "Resource Type", "Ownership Type", "Marketplace"],
-        [["PRINT", "Print Book", "ITEM", "Item Owner", "amazon.com"]],
+        [
+            "ASIN",
+            "Product Name",
+            "Resource Type",
+            "Ownership Type",
+            "Marketplace",
+            "Position In Collection",
+        ],
+        [["PRINT", "Print Book", "ITEM", "Item Owner", "amazon.com", "Not Available"]],
     )
 
     runner = CliRunner()

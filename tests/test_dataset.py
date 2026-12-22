@@ -51,15 +51,14 @@ _ITEM = {
 }
 
 
-@pytest.mark.parametrize("value", ["", "Not Available"])
-def test_parse_cri_accepts_missing_sort_and_series_fields(value: str) -> None:
+def test_parse_cri_accepts_missing_sort_and_series_fields() -> None:
     record = parse_cri(
         {
             **_ITEM,
-            "Sortable Title": value,
-            "Sortable Author Name": value,
-            "Series Title": value,
-            "Position In Collection": value,
+            "Sortable Title": "Not Available",
+            "Sortable Author Name": "Not Available",
+            "Series Title": "Not Available",
+            "Position In Collection": "Not Available",
         }
     )
     assert isinstance(record, CustomerRelationshipIndexSourceRecord)
@@ -69,12 +68,15 @@ def test_parse_cri_accepts_missing_sort_and_series_fields(value: str) -> None:
     assert record.position_in_collection is None
 
 
-@pytest.mark.parametrize("column", ["ASIN", "Product Name", "Resource Type"])
+@pytest.mark.parametrize("column", list(_ITEM))
 def test_parse_cri_filters_unavailable_required_values(column: str) -> None:
-    result = parse_cri({**_ITEM, column: "Not Available"})
+    result = parse_cri(
+        {**_ITEM, "Position In Collection": "Not Available", column: "Not Available"}
+    )
     assert result == Rejected(RejectionReason.FILTER)
 
 
-def test_parse_cri_rejects_unrecognized_position_marker() -> None:
-    result = parse_cri({**_ITEM, "Position In Collection": "Not Applicable"})
+@pytest.mark.parametrize("value", ["", "Not Applicable"])
+def test_parse_cri_rejects_unrecognized_position_marker(value: str) -> None:
+    result = parse_cri({**_ITEM, "Position In Collection": value})
     assert result == Rejected(RejectionReason.CONVERSION)
