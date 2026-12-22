@@ -81,11 +81,34 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
             "Resource Type",
             "Ownership Type",
             "Relationship Creation Date",
+            "Product Name",
+            "Marketplace",
         ],
         [
-            ["BOOK", "ITEM", "Item Owner", "2024-01-03T12:00:01Z"],
-            ["PRINT", "ITEM", "Item Owner", "2023-02-01T09:00:00Z"],
-            ["PRINT", "ITEM", "Item Owner", "2023-02-02T09:00:00Z"],
+            [
+                "BOOK",
+                "ITEM",
+                "Item Owner",
+                "2024-01-03T12:00:01Z",
+                "Ebook",
+                "amazon.com",
+            ],
+            [
+                "PRINT",
+                "ITEM",
+                "Item Owner",
+                "2023-02-01T09:00:00Z",
+                "Print",
+                "amazon.com",
+            ],
+            [
+                "PRINT",
+                "ITEM",
+                "Item Owner",
+                "2023-02-02T09:00:00Z",
+                "Print",
+                "amazon.com",
+            ],
         ],
     )
     write_csv(

@@ -6,16 +6,22 @@ from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
 from enum import StrEnum
-from typing import get_type_hints
+from types import NoneType, UnionType
+from typing import get_args, get_type_hints
 
 __all__ = ["Rejected", "RejectionReason", "col", "parser_for"]
 
-type _Cell = str | int | None
-type _Converter = Callable[[str, frozenset[str]], _Cell]
+type Cell = str | int | None
+type Converter = Callable[[str], Cell]
 
-_CONVERTERS: dict[object, _Converter] = {
-    int | None: lambda value, missing: None if value in missing else int(value),
-}
+CONVERTERS: dict[object, Converter] = {int: int}
+
+
+@dataclass(frozen=True, slots=True)
+class Column:
+    header: str
+    optional: bool
+    missing: frozenset[str]
 
 
 def col(
@@ -39,43 +45,68 @@ class Rejected:
 def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
     """Build a parser for CSV-based source record.
 
-    - Optional fields treat blanks and field-specific markers as missing.
-    - Parser returns `Rejected` on conversion error or dataset-level filter (TBD).
+    Absent columns, blanks and configured markers become None for optional
+    fields and filter the row for required fields.
     """
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
 
     hints = get_type_hints(record_type)
-    columns: dict[str, tuple[str, _Converter | None, frozenset[str]]] = {}
+    columns: dict[str, Column] = {}
+    converters: dict[str, Converter] = {}
     for field in fields(record_type):
         # ignore fields with init=False
         if not field.init:
             continue
 
-        # raise TypeError when the field has unsupported type
+        # field type is the *meaningful* type (aka ignoring '| None')
         field_type = hints[field.name]
-        convert = _CONVERTERS.get(field_type)
-        if field_type is not str and convert is None:
-            raise TypeError(
-                f"{record_type.__name__}.{field.name}: unsupported field type {field_type}"
-            )
+        members = get_args(field_type) if isinstance(field_type, UnionType) else ()
+        optional = len(members) == 2 and NoneType in members
+        if optional:
+            field_type = next(member for member in members if member is not NoneType)
+
+        # raise TypeError when the field has unsupported type
+        if field_type is not str:
+            convert = CONVERTERS.get(field_type)
+            if convert is None:
+                raise TypeError(
+                    f"{record_type.__name__}.{field.name}: unsupported field type "
+                    f"{hints[field.name]}"
+                )
+            converters[field.name] = convert
 
         # use explicit column name or convert field name by word capitalization
         override: str | None = field.metadata.get("column")
-        column = override or " ".join(map(str.capitalize, field.name.split("_")))
+        header = override or " ".join(map(str.capitalize, field.name.split("_")))
         # TODO: decide how to handle missing markers on str fields.
         # TODO: decide on "" behavior after finalizing optional fields
         missing: frozenset[str] = field.metadata.get("missing", frozenset())
-        columns[field.name] = column, convert, missing | {""}
+        columns[field.name] = Column(header, optional, missing | {""})
 
     def parse(row: Mapping[str, str]) -> T | Rejected:
-        kwargs: dict[str, _Cell] = {}
-        for name, (column, convert, missing) in columns.items():
-            value = row.get(column, "").strip()
-            try:
-                kwargs[name] = value if convert is None else convert(value, missing)
-            except ValueError:
-                return Rejected(RejectionReason.CONVERSION)
+        kwargs: dict[str, Cell] = {}
+        for name, column in columns.items():
+            value = row.get(column.header, "").strip()
+
+            # process empty values
+            if value in column.missing:
+                # if type signature is T | None then we allow empty values as None
+                # otherwise the record is rejected as expclitly filtered
+                if not column.optional:
+                    return Rejected(RejectionReason.FILTER)
+                value = None
+
+            # convert types if needed
+            if value is not None and name in converters:
+                convert = converters[name]
+                try:
+                    value = convert(value)
+                except ValueError:
+                    return Rejected(RejectionReason.CONVERSION)
+
+            kwargs[name] = value
+
         return record_type(**kwargs)
 
     # Keep generated parsers discoverable by scripts/verify_dataset_parsers.py.

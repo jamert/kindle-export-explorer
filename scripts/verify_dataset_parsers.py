@@ -124,7 +124,11 @@ def verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
                         f"{files.relative(path)}:{line}: {', '.join(issues)}"
                     )
 
-    print(f"{name}: {checked} checked / {filtered} filtered / {failed} failed")
+    passed = checked - filtered - failed
+    print(
+        f"{name}: {checked} checked / {passed} passed / "
+        f"{filtered} filtered / {failed} failed"
+    )
     for example in examples:
         print(f"  {example}")
     return failed == 0
@@ -163,34 +167,31 @@ def main() -> int:
     ...     with ZipFile(path, "w") as archive:
     ...         archive.writestr(
     ...             "Kindle/data/CustomerRelationshipIndex.1.csv",
-    ...             "ASIN,Product Name\n B123456789 , A Book \n",
+    ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace\n"
+    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com\n"
+    ...             "Not Available,Not Available,LIST,List Owner,amazon.com\n",
     ...         )
     ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):
     ...         main()
-    CustomerRelationshipIndex: 1 checked / 0 filtered / 0 failed
+    CustomerRelationshipIndex: 2 checked / 1 passed / 1 filtered / 0 failed
     0
 
     Conversion rejections fail verification and identify the source line:
 
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp) / "CustomerRelationshipIndex.csv"
-    ...     _ = path.write_text("ASIN,Position In Collection\nA,invalid\nB,2\n")
+    ...     _ = path.write_text(
+    ...         "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
+    ...         "Position In Collection\n"
+    ...         "A,Book A,ITEM,Item Owner,amazon.com,invalid\n"
+    ...         "B,Book B,ITEM,Item Owner,amazon.com,2\n"
+    ...     )
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
     ...         main()
-    CustomerRelationshipIndex: 2 checked / 0 filtered / 1 failed
+    CustomerRelationshipIndex: 2 checked / 1 passed / 0 filtered / 1 failed
       CustomerRelationshipIndex.csv:2: Rejected: conversion
     1
-
-    Filtered rows are counted but do not fail verification:
-
-    >>> with TemporaryDirectory() as tmp:
-    ...     _ = (Path(tmp) / "Probe.csv").write_text("ASIN\nA\n")
-    ...     verify_dataset(
-    ...         ExportFiles(Path(tmp)), "Probe", lambda _: Rejected(RejectionReason.FILTER)
-    ...     )
-    Probe: 1 checked / 1 filtered / 0 failed
-    True
 
     Verification reports at most five failures across shards.
     A parser exception or multiple bad fields still count as just one failed row:
@@ -212,7 +213,7 @@ def main() -> int:
     ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
     ...     )
     ...     verify_dataset(ExportFiles(path), "Probe", parse_probe)
-    Probe: 7 checked / 0 filtered / 6 failed
+    Probe: 7 checked / 1 passed / 0 filtered / 6 failed
       Probe.1.csv:3-4: left=' line 1\nline 2', right='trailing '
       Probe.1.csv:5: ValueError: bad row
       Probe.1.csv:7: left=' third'

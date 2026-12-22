@@ -9,14 +9,14 @@ from .parser import col, parser_for
 
 @dataclass(frozen=True, slots=True)
 class CustomerRelationshipIndexSourceRecord:
-    asin: str = field(metadata=col("ASIN"))
-    product_name: str
-    resource_type: str
+    asin: str = field(metadata=col("ASIN", missing="Not Available"))
+    product_name: str = field(metadata=col(missing="Not Available"))
+    resource_type: str = field(metadata=col(missing="Not Available"))
     ownership_type: str
-    sortable_title: str
-    sortable_author_name: str
+    sortable_title: str | None = field(metadata=col(missing="Not Available"))
+    sortable_author_name: str | None = field(metadata=col(missing="Not Available"))
     marketplace: str
-    series_title: str
+    series_title: str | None = field(metadata=col(missing="Not Available"))
     position_in_collection: int | None = field(metadata=col(missing="Not Available"))
 
     def is_owned_item(self) -> bool:

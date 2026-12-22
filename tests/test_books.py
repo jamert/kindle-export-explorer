@@ -249,8 +249,18 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
             "Resource Type",
             "Ownership Type",
             "Sortable Author Name",
+            "Marketplace",
         ],
-        [["BOTH", "Both Editions", "ITEM", "Item Owner", "Writer, Primary"]],
+        [
+            [
+                "BOTH",
+                "Both Editions",
+                "ITEM",
+                "Item Owner",
+                "Writer, Primary",
+                "amazon.com",
+            ]
+        ],
     )
     write_csv(
         tmp_path,
@@ -300,10 +310,11 @@ def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) ->
             "Ownership Type",
             "Series Title",
             "Position In Collection",
+            "Marketplace",
         ],
         [
-            ["A", "Invalid", "ITEM", "Item Owner", "Series", "invalid"],
-            ["B", "Valid", "ITEM", "Item Owner", "Series", "2"],
+            ["A", "Invalid", "ITEM", "Item Owner", "Series", "invalid", "amazon.com"],
+            ["B", "Valid", "ITEM", "Item Owner", "Series", "2", "amazon.com"],
         ],
     )
 
@@ -462,10 +473,10 @@ def test_format_filters_kindle_and_print_from_provenance_not_asin(
     write_csv(
         tmp_path,
         "uli/CustomerRelationshipIndex.1.csv",
-        ["ASIN", "Product Name", "Resource Type", "Ownership Type"],
+        ["ASIN", "Product Name", "Resource Type", "Ownership Type", "Marketplace"],
         [
-            ["1234567890", "Numeric Kindle Book", "ITEM", "Item Owner"],
-            ["B0PRINT123", "Everything Fat Loss", "ITEM", "Item Owner"],
+            ["1234567890", "Numeric Kindle Book", "ITEM", "Item Owner", "amazon.com"],
+            ["B0PRINT123", "Everything Fat Loss", "ITEM", "Item Owner", "amazon.com"],
         ],
     )
 
@@ -644,8 +655,8 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     write_csv(
         tmp_path,
         "uli/CustomerRelationshipIndex.csv",
-        ["ASIN", "Product Name", "Resource Type", "Ownership Type"],
-        [["PRINT", "Print Book", "ITEM", "Item Owner"]],
+        ["ASIN", "Product Name", "Resource Type", "Ownership Type", "Marketplace"],
+        [["PRINT", "Print Book", "ITEM", "Item Owner", "amazon.com"]],
     )
 
     runner = CliRunner()
