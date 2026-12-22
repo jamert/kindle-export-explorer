@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify parsed records in the CSV datasets under KINDLE_EXPORT_PATH.
 
-Discovery pairs each local ``parse_*`` function returning a
-``<Dataset>SourceRecord`` dataclass with CSV files named for ``<Dataset>``.
+Discovery pairs local ``parse_*`` functions returning ``<Dataset>SourceRecord | Rejected``
+with CSV files named for ``<Dataset>``.
 """
 
 import csv
@@ -13,29 +13,45 @@ from dataclasses import fields, is_dataclass
 from functools import singledispatch
 from inspect import isfunction
 from pathlib import Path
-from typing import get_type_hints
+from typing import get_args, get_type_hints
 
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles, ExportPath
+from kindle_export_explorer.parser import Rejected, RejectionReason
 from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
-type Row = Mapping[str, object]
+type Row = Mapping[str, str]
 type RowParser = Callable[[Row], object]
+
+PARSER_PREFIX = "parse_"
+SOURCE_RECORD_SUFFIX = "SourceRecord"
 
 
 def declared_parsers() -> Iterator[tuple[str, RowParser]]:
-    suffix = "SourceRecord"
+    """Yield dataset names and their corresponding parser functions.
+
+    Name of the source record (after stripping 'SourceRecord' suffix)
+      should allow for search for corresponding dataset files.
+    Parser must have a signature TSourceRecord | Rejected.
+
+    TODO: return TSourceRecord instead of str when file name is put into record metadata
+    """
     for name in dir(dataset):
-        if not name.startswith("parse_"):
+        if not name.startswith(PARSER_PREFIX):
             continue
         parse: object = getattr(dataset, name)
         if not isfunction(parse) or parse.__module__ != dataset.__name__:
             continue
-        record_type: object = get_type_hints(parse).get("return")
-        if isinstance(record_type, type) and is_dataclass(record_type):
+        result_type = get_type_hints(parse).get("return")
+        for record_type in get_args(result_type):
+            if not isinstance(record_type, type) or not is_dataclass(record_type):
+                continue
             record_name = record_type.__name__
-            if record_name.endswith(suffix):
-                yield record_name.removesuffix(suffix), parse
+            if (
+                record_name.endswith(SOURCE_RECORD_SUFFIX)
+                and result_type == record_type | Rejected
+            ):
+                yield record_name.removesuffix(SOURCE_RECORD_SUFFIX), parse
 
 
 @singledispatch
@@ -79,30 +95,26 @@ def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
             yield line, row
 
 
-def _record_issues(record: object) -> list[str]:
-    if not is_dataclass(record) or isinstance(record, type):
-        raise TypeError("expected a dataclass instance")
-    issues: list[str] = []
-    for field in fields(record):
-        value: object = getattr(record, field.name)
-        if not verify(value):
-            issues.append(f"{field.name}={value!r}")
-    return issues
-
-
 def verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
     paths = files.named(name)
     if not paths:
         print(f"{name}: no matching CSV files (skipped)")
         return True
 
-    checked = failed = 0
+    checked = filtered = failed = 0
     examples: list[str] = []
     for path in paths:
         for line, row in _csv_rows(path):
             checked += 1
             try:
-                issues = _record_issues(parse(row))
+                result = parse(row)
+                if isinstance(result, Rejected):
+                    if result.reason is RejectionReason.FILTER:
+                        filtered += 1
+                        continue
+                    issues = [f"Rejected: {result.reason}"]
+                else:
+                    issues = _record_issues(result)
             except Exception as exc:  # noqa: BLE001 - isolate failures to one row
                 issues = [f"{type(exc).__name__}: {exc}"]
             if issues:
@@ -112,10 +124,21 @@ def verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
                         f"{files.relative(path)}:{line}: {', '.join(issues)}"
                     )
 
-    print(f"{name}: {failed} failed dataset lines / {checked} checked")
+    print(f"{name}: {checked} checked / {filtered} filtered / {failed} failed")
     for example in examples:
         print(f"  {example}")
     return failed == 0
+
+
+def _record_issues(record: object) -> list[str]:
+    if not is_dataclass(record) or isinstance(record, type):
+        raise TypeError("expected a dataclass instance")
+    issues: list[str] = []
+    for field in fields(record):
+        value: object = getattr(record, field.name)
+        if not verify(value):
+            issues.append(f"{field.name}={value!r}")
+    return issues
 
 
 def main() -> int:
@@ -145,41 +168,57 @@ def main() -> int:
     ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):
     ...         main()
-    CustomerRelationshipIndex: 0 failed dataset lines / 1 checked
+    CustomerRelationshipIndex: 1 checked / 0 filtered / 0 failed
     0
 
-    A newly discovered parser reports at most five failures across its shards.
+    Conversion rejections fail verification and identify the source line:
+
+    >>> with TemporaryDirectory() as tmp:
+    ...     path = Path(tmp) / "CustomerRelationshipIndex.csv"
+    ...     _ = path.write_text("ASIN,Position In Collection\nA,invalid\nB,2\n")
+    ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
+    ...         main()
+    CustomerRelationshipIndex: 2 checked / 0 filtered / 1 failed
+      CustomerRelationshipIndex.csv:2: Rejected: conversion
+    1
+
+    Filtered rows are counted but do not fail verification:
+
+    >>> with TemporaryDirectory() as tmp:
+    ...     _ = (Path(tmp) / "Probe.csv").write_text("ASIN\nA\n")
+    ...     verify_dataset(
+    ...         ExportFiles(Path(tmp)), "Probe", lambda _: Rejected(RejectionReason.FILTER)
+    ...     )
+    Probe: 1 checked / 1 filtered / 0 failed
+    True
+
+    Verification reports at most five failures across shards.
     A parser exception or multiple bad fields still count as just one failed row:
 
     >>> @dataclass
     ... class ProbeSourceRecord:
     ...     left: object
     ...     right: object
-    >>> def parse_probe(row: Row) -> ProbeSourceRecord:
+    >>> def parse_probe(row: Row) -> ProbeSourceRecord | Rejected:
     ...     if row.get("left") == "broken":
     ...         raise ValueError("bad row")
     ...     return ProbeSourceRecord(row.get("left"), row.get("right"))
-    >>> parse_probe.__module__ = dataset.__name__
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp)
-    ...     _ = (path / "CustomerRelationshipIndex.csv").write_text("ASIN\nB123456789\n")
     ...     _ = (path / "Probe.1.csv").write_text(
     ...         'left,right\n\n" line 1\nline 2",trailing \nbroken,x\nok,ok\n third,x\n'
     ...     )
     ...     _ = (path / "Probe.2.csv").write_text(
     ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
     ...     )
-    ...     with patch.object(dataset, "parse_probe", parse_probe, create=True):
-    ...         with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
-    ...             main()
-    CustomerRelationshipIndex: 0 failed dataset lines / 1 checked
-    Probe: 6 failed dataset lines / 7 checked
+    ...     verify_dataset(ExportFiles(path), "Probe", parse_probe)
+    Probe: 7 checked / 0 filtered / 6 failed
       Probe.1.csv:3-4: left=' line 1\nline 2', right='trailing '
       Probe.1.csv:5: ValueError: bad row
       Probe.1.csv:7: left=' third'
       Probe.2.csv:2: left=' fourth'
       Probe.2.csv:3: left=' fifth'
-    1
+    False
     """
     export_path = os.environ.get(KINDLE_EXPORT_PATH)
     if not export_path:

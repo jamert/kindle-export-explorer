@@ -16,6 +16,7 @@ from zipfile import Path as ZipPath
 from zipfile import ZipFile, is_zipfile
 
 from . import dataset
+from .parser import Rejected
 
 _OWNER_TYPES = {"item owner", "sample owner"}
 _SAMPLE_KIND = "sample"
@@ -479,6 +480,8 @@ def _process_customer_relationship_index_records(
         files.named("CustomerRelationshipIndex"),
     ):
         record = dataset.parse_cri(row)
+        if isinstance(record, Rejected):
+            continue
 
         if not selector.asin(record.asin) or not record.is_owned_item():
             continue

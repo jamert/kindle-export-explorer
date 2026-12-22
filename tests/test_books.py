@@ -289,6 +289,30 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
     assert [row["key"] for row in rows] == ["asin:BOTH"]
 
 
+def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) -> None:
+    write_csv(
+        tmp_path,
+        "uli/CustomerRelationshipIndex.1.csv",
+        [
+            "ASIN",
+            "Product Name",
+            "Resource Type",
+            "Ownership Type",
+            "Series Title",
+            "Position In Collection",
+        ],
+        [
+            ["A", "Invalid", "ITEM", "Item Owner", "Series", "invalid"],
+            ["B", "Valid", "ITEM", "Item Owner", "Series", "2"],
+        ],
+    )
+
+    books = reconstruct_books(tmp_path, selector=BooksSelector(format="all"))
+    assert [book.asin for book in books] == ["B"]
+    assert books[0].series is not None
+    assert books[0].series.position == 2
+
+
 def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
     write_csv(
         tmp_path,

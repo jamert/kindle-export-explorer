@@ -5,6 +5,7 @@ from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
     parse_cri,
 )
+from kindle_export_explorer.parser import Rejected, RejectionReason
 
 
 def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
@@ -25,6 +26,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         books.CustomerRelationshipIndexSourceRecord
         is CustomerRelationshipIndexSourceRecord
     )
+    assert isinstance(record, CustomerRelationshipIndexSourceRecord)
     assert record == CustomerRelationshipIndexSourceRecord(
         asin="B123456789",
         product_name="Book",
@@ -42,9 +44,11 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
 
 @pytest.mark.parametrize("value", ["", "Not Available"])
 def test_parse_cri_missing_position(value: str) -> None:
-    assert parse_cri({"Position In Collection": value}).position_in_collection is None
+    record = parse_cri({"Position In Collection": value})
+    assert isinstance(record, CustomerRelationshipIndexSourceRecord)
+    assert record.position_in_collection is None
 
 
 def test_parse_cri_rejects_unrecognized_position_marker() -> None:
-    with pytest.raises(ValueError, match="Not Applicable"):
-        parse_cri({"Position In Collection": "Not Applicable"})
+    result = parse_cri({"Position In Collection": "Not Applicable"})
+    assert result == Rejected(RejectionReason.CONVERSION)

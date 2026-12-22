@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 import pytest
 
-from kindle_export_explorer.parser import col, parser_for
+from kindle_export_explorer.parser import Rejected, RejectionReason, col, parser_for
 
 
 @dataclass
@@ -56,8 +56,21 @@ def test_optional_integer_markers_are_local_to_each_field() -> None:
     assert parse({"Page Count": "100", "Edition": ""}) == Book(100, None)
     assert parse({"Page Count": " unknown ", "Edition": "2"}) == Book(None, 2)
     assert parse({"Page Count": "N/A", "Edition": "0"}) == Book(None, 0)
-    with pytest.raises(ValueError, match="unknown"):
-        parse({"Page Count": "100", "Edition": "unknown"})
+    result = parse({"Page Count": "100", "Edition": "unknown"})
+    assert result == Rejected(RejectionReason.CONVERSION)
+
+
+def test_constructor_errors_are_not_conversion_rejections() -> None:
+    @dataclass
+    class Book:
+        pages: int | None
+
+        def __post_init__(self) -> None:
+            raise ValueError("invalid record")
+
+    parse = parser_for(Book)
+    with pytest.raises(ValueError, match="invalid record"):
+        parse({"Pages": "100"})
 
 
 def test_parser_for_ignores_fields_excluded_from_init() -> None:

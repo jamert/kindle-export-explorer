@@ -4,10 +4,11 @@ Small internal framework for making parsers for source records.
 
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
-from dataclasses import fields, is_dataclass
+from dataclasses import dataclass, fields, is_dataclass
+from enum import StrEnum
 from typing import get_type_hints
 
-__all__ = ["col", "parser_for"]
+__all__ = ["Rejected", "RejectionReason", "col", "parser_for"]
 
 type _Cell = str | int | None
 type _Converter = Callable[[str, frozenset[str]], _Cell]
@@ -25,10 +26,21 @@ def col(
     return {"column": name, "missing": frozenset(markers)}
 
 
-def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T]:
+class RejectionReason(StrEnum):
+    CONVERSION = "conversion"
+    FILTER = "filter"
+
+
+@dataclass(frozen=True, slots=True)
+class Rejected:
+    reason: RejectionReason
+
+
+def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
     """Build a parser for CSV-based source record.
 
-    Only optional fields treat blanks and field-specific markers as missing.
+    - Optional fields treat blanks and field-specific markers as missing.
+    - Parser returns `Rejected` on conversion error or dataset-level filter (TBD).
     """
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
@@ -56,14 +68,17 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T]:
         missing: frozenset[str] = field.metadata.get("missing", frozenset())
         columns[field.name] = column, convert, missing | {""}
 
-    def parse(row: Mapping[str, str]) -> T:
+    def parse(row: Mapping[str, str]) -> T | Rejected:
         kwargs: dict[str, _Cell] = {}
         for name, (column, convert, missing) in columns.items():
             value = row.get(column, "").strip()
-            kwargs[name] = value if convert is None else convert(value, missing)
+            try:
+                kwargs[name] = value if convert is None else convert(value, missing)
+            except ValueError:
+                return Rejected(RejectionReason.CONVERSION)
         return record_type(**kwargs)
 
     # Keep generated parsers discoverable by scripts/verify_dataset_parsers.py.
     parse.__module__ = record_type.__module__
-    parse.__annotations__["return"] = record_type
+    parse.__annotations__["return"] = record_type | Rejected
     return parse
