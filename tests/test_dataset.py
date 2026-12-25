@@ -37,7 +37,6 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         series_title="Series B000000001",
         position_in_collection=2,
     )
-    assert record.is_owned_item()
     assert record.is_sample()
 
 
@@ -57,12 +56,11 @@ def test_parse_cri_filters_non_items() -> None:
     assert result == Rejected(RejectionReason.FILTER)
 
 
-def test_parse_cri_keeps_unowned_items() -> None:
-    record = parse_cri(
+def test_parse_cri_filters_unowned_items() -> None:
+    result = parse_cri(
         {**_ITEM, "Ownership Type": "Not Interested", "Position In Collection": "2"}
     )
-    assert isinstance(record, CustomerRelationshipIndexSourceRecord)
-    assert not record.is_owned_item()
+    assert result == Rejected(RejectionReason.FILTER)
 
 
 def test_parse_cri_accepts_missing_sort_and_series_fields() -> None:

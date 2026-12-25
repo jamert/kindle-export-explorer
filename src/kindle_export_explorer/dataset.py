@@ -15,7 +15,10 @@ class CustomerRelationshipIndexSourceRecord:
 
     @staticmethod
     def __prefilter__(row: Mapping[str, str]) -> bool:
-        return row.get("Resource Type") == "ITEM"
+        return row.get("Resource Type") == "ITEM" and row.get("Ownership Type") in {
+            "Item Owner",
+            "Sample Owner",
+        }
 
     asin: str = field(metadata=col("ASIN"))
     product_name: str
@@ -25,9 +28,6 @@ class CustomerRelationshipIndexSourceRecord:
     marketplace: str
     series_title: str | None
     position_in_collection: int | None
-
-    def is_owned_item(self) -> bool:
-        return self.ownership_type in {"Item Owner", "Sample Owner"}
 
     def is_sample(self) -> bool:
         return self.ownership_type == "Sample Owner"

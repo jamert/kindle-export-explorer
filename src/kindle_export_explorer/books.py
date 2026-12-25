@@ -482,7 +482,7 @@ def _process_customer_relationship_index_records(
         if isinstance(record, Rejected):
             continue
 
-        if not selector.asin(record.asin) or not record.is_owned_item():
+        if not selector.asin(record.asin):
             continue
 
         catalog.put_customer_relationship_index_record(record)
