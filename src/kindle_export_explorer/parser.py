@@ -59,6 +59,7 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
 
+    # dataset-level directives
     prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
         record_type, "__prefilter__", None
     )
