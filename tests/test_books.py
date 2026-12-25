@@ -224,7 +224,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
             json.dumps(
                 {
                     "resource": {
-                        "ASIN": "BOTH",
+                        "ASIN": "BOTHBOTH12",
                         "Product Name": "Both Editions",
                         "resourceType": resource_type,
                     },
@@ -255,7 +255,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         ],
         [
             [
-                "BOTH",
+                "BOTHBOTH12",
                 "Both Editions",
                 "ITEM",
                 "Item Owner",
@@ -271,8 +271,8 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         "uli/CustomerAuthorNameRelationship.csv",
         ["ASIN", "Author Name"],
         [
-            ["BOTH", "Writer, Primary"],
-            ["BOTH", "Writer, Second"],
+            ["BOTHBOTH12", "Writer, Primary"],
+            ["BOTHBOTH12", "Writer, Second"],
         ],
     )
     write_csv(
@@ -280,17 +280,21 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         "uli/CustomerAuthorIdRelationship.csv",
         ["ASIN", "Author ID"],
         [
-            ["BOTH", "AUTHOR-1"],
-            ["BOTH", "AUTHOR-2"],
-            ["BOTH", "AUTHOR-1"],
+            ["BOTHBOTH12", "AUTHOR-1"],
+            ["BOTHBOTH12", "AUTHOR-2"],
+            ["BOTHBOTH12", "AUTHOR-1"],
         ],
     )
 
     default_books = reconstruct_books(tmp_path, selector=BooksSelector())
-    assert [str(book.key) for book in default_books] == ["asin:BOTH"]
+    assert [str(book.key) for book in default_books] == ["asin:BOTHBOTH12"]
 
     all_books = reconstruct_books(tmp_path, selector=BooksSelector(show_samples=True))
-    assert [str(book.key) for book in all_books] == ["asin:BOTH"]
+    # TODO: clarify whether this test should exercise the CRI merge. It passes
+    # even if the CRI row is rejected: digital ownership supplies the book and
+    # title, the author CSVs supply names and IDs, and no assertion checks the
+    # marketplace supplied only by CRI.
+    assert [str(book.key) for book in all_books] == ["asin:BOTHBOTH12"]
     assert all_books[0].ownership_digital == "kindle_ebook"
     assert tuple(all_books[0].authors.names) == (
         "Writer, Primary",
@@ -300,7 +304,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
 
     result = CliRunner().invoke(main, ["--show-samples", str(tmp_path)])
     rows = list(csv.DictReader(result.output.splitlines(), dialect="excel-tab"))
-    assert [row["key"] for row in rows] == ["asin:BOTH"]
+    assert [row["key"] for row in rows] == ["asin:BOTHBOTH12"]
 
 
 def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) -> None:
@@ -319,7 +323,7 @@ def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) ->
         ],
         [
             [
-                "A",
+                "BOOKA12345",
                 "Invalid",
                 "ITEM",
                 "Item Owner",
@@ -329,7 +333,7 @@ def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) ->
                 "amazon.com",
             ],
             [
-                "B",
+                "BOOKB12345",
                 "Valid",
                 "ITEM",
                 "Item Owner",
@@ -342,7 +346,7 @@ def test_reconstruction_skips_invalid_positions_and_continues(tmp_path: Path) ->
     )
 
     books = reconstruct_books(tmp_path, selector=BooksSelector(format="all"))
-    assert [book.asin for book in books] == ["B"]
+    assert [book.asin for book in books] == ["BOOKB12345"]
     assert books[0].series is not None
     assert books[0].series.position == 2
 
@@ -363,7 +367,7 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
         ],
         [
             [
-                "PRINT",
+                "PRINTPRINT",
                 "Print Book",
                 "ITEM",
                 "Item Owner",
@@ -378,7 +382,7 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
         tmp_path,
         "uli/CustomerGenres.1.csv",
         ["ASIN", "Genre"],
-        [["PRINT", "History"]],
+        [["PRINTPRINT", "History"]],
     )
     write_csv(
         tmp_path,
@@ -391,7 +395,7 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
             "item-product-name",
             "item-position-in-series",
         ],
-        [["Item", "SERIES-1", "Saga Series", "PRINT", "Print Book", "3"]],
+        [["Item", "SERIES-1", "Saga Series", "PRINTPRINT", "Print Book", "3"]],
     )
 
     runner = CliRunner()
@@ -414,7 +418,7 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
     assert row["series_position"] == "3"
     assert row["genres"] == "History"
     assert "marketplace" not in row
-    assert row["link"] == "https://www.amazon.com/dp/PRINT"
+    assert row["link"] == "https://www.amazon.com/dp/PRINTPRINT"
     assert row["series_link"] == "https://www.amazon.com/dp/SERIES-1"
 
     removed_raw = runner.invoke(main, ["--raw", str(tmp_path)])
@@ -441,7 +445,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
         ],
         [
             [
-                "PRINT",
+                "PRINTPRINT",
                 "The Example",
                 "ITEM",
                 "Item Owner",
@@ -452,7 +456,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
                 "Not Available",
             ],
             [
-                "PRINT",
+                "PRINTPRINT",
                 "The Example",
                 "ITEM",
                 "Item Owner",
@@ -471,7 +475,7 @@ def test_canonical_uses_sortable_author_only_as_fallback(
     assert row["title"] == "Example, The"
     assert row["author"] == "Writer, Ada"
     assert "marketplace" not in row
-    assert row["link"] == "https://www.amazon.com/dp/PRINT"
+    assert row["link"] == "https://www.amazon.com/dp/PRINTPRINT"
     assert row["series_link"] == ""
     assert "multiple marketplaces" in result.stderr
     assert "using www.amazon.com" in result.stderr
@@ -721,7 +725,7 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
         ],
         [
             [
-                "PRINT",
+                "PRINTPRINT",
                 "Print Book",
                 "ITEM",
                 "Item Owner",
@@ -735,19 +739,19 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     runner = CliRunner()
     tsv_result = runner.invoke(
         main,
-        ["--include", " book1,DOC-123,SAMPLE,PRINT ", str(tmp_path)],
+        ["--include", " book1,DOC-123,SAMPLE,PRINTPRINT ", str(tmp_path)],
     )
     assert tsv_result.exit_code == 0
     tsv_rows = list(csv.DictReader(tsv_result.output.splitlines(), dialect="excel-tab"))
     assert {row["key"] for row in tsv_rows} == {
         "asin:BOOK1",
         "asin:SAMPLE",
-        "asin:PRINT",
+        "asin:PRINTPRINT",
         "document:DOC-123",
     }
     sample = next(row for row in tsv_rows if row["key"] == "asin:SAMPLE")
     assert sample["ownership_digital"] == "kindle_sample"
-    printed = next(row for row in tsv_rows if row["key"] == "asin:PRINT")
+    printed = next(row for row in tsv_rows if row["key"] == "asin:PRINTPRINT")
     assert printed["ownership_digital"] == "unknown"
     assert printed["ownership_print"] == "true"
 

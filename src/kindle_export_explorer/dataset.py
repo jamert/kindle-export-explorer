@@ -2,13 +2,21 @@
 Source record descriptions and parsers definitions for used datasets.
 """
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import ClassVar
+from typing import ClassVar, Self
 
 from .parser import col, parser_for
+
+
+class ASIN(str):
+    def __new__(cls, value: str) -> Self:
+        if not re.fullmatch(r"[A-Z0-9]{10}", value):
+            raise ValueError(f"Invalid ASIN: {value!r}")
+        return super().__new__(cls, value)
 
 
 class OwnershipType(StrEnum):
@@ -27,7 +35,7 @@ class CustomerRelationshipIndexSourceRecord:
             and row.get("Ownership Type") in OwnershipType
         )
 
-    asin: str = field(metadata=col("ASIN"))
+    asin: ASIN = field(metadata=col("ASIN"))
     product_name: str
     ownership_type: OwnershipType
     created_at: datetime

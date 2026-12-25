@@ -187,8 +187,8 @@ def main() -> int:
     ...     _ = path.write_text(
     ...         "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
     ...         "Position In Collection,Created At\n"
-    ...         "A,Book A,ITEM,Item Owner,amazon.com,invalid,2024-01-03T12:00:01Z\n"
-    ...         "B,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z\n"
+    ...         "BOOKA12345,Book A,ITEM,Item Owner,amazon.com,invalid,2024-01-03T12:00:01Z\n"
+    ...         "BOOKB12345,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z\n"
     ...     )
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
     ...         main()

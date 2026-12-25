@@ -38,7 +38,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "BOOK",
+                    "ASIN": "BOOKBOOK12",
                     "resourceType": "KindleEBookSample",
                 },
                 "rights": [
@@ -61,7 +61,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
     (ownership / "Digital.Content.Ownership.2.json").write_text(
         json.dumps(
             {
-                "resource": {"ASIN": "BOOK", "resourceType": "KindleEBook"},
+                "resource": {"ASIN": "BOOKBOOK12", "resourceType": "KindleEBook"},
                 "rights": [
                     {
                         "rightType": "Download",
@@ -88,7 +88,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         ],
         [
             [
-                "BOOK",
+                "BOOKBOOK12",
                 "ITEM",
                 "Item Owner",
                 "2024-01-03T12:00:01Z",
@@ -98,7 +98,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "Not Available",
             ],
             [
-                "PRINT",
+                "PRINTPRINT",
                 "ITEM",
                 "Item Owner",
                 "2023-02-01T09:00:00Z",
@@ -108,7 +108,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "Not Available",
             ],
             [
-                "PRINT",
+                "PRINTPRINT",
                 "ITEM",
                 "Item Owner",
                 "2023-02-02T09:00:00Z",
@@ -133,40 +133,42 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         predicate=lambda key: key.document_id == "DOC",
     )
 
-    assert set(by_key) == {"asin:BOOK", "asin:PRINT", "document:DOC"}
+    assert set(by_key) == {"asin:BOOKBOOK12", "asin:PRINTPRINT", "document:DOC"}
     assert [str(acquisition.key) for acquisition in selected] == ["document:DOC"]
-    assert [event.type for event in by_key["asin:BOOK"].events] == [
+    assert [event.type for event in by_key["asin:BOOKBOOK12"].events] == [
         AcquisitionEventType.SAMPLE_ACQUIRED,
         AcquisitionEventType.KINDLE_PURCHASED,
     ]
-    assert [event.timestamp for event in by_key["asin:BOOK"].events] == [
+    assert [event.timestamp for event in by_key["asin:BOOKBOOK12"].events] == [
         datetime(2024, 1, 1, 10, tzinfo=UTC),
         datetime(2024, 1, 3, 12, tzinfo=UTC),
     ]
-    assert by_key["asin:BOOK"].acquired_sample == datetime(
+    assert by_key["asin:BOOKBOOK12"].acquired_sample == datetime(
         2024,
         1,
         1,
         10,
         tzinfo=UTC,
     )
-    assert by_key["asin:BOOK"].acquired_book == datetime(
+    assert by_key["asin:BOOKBOOK12"].acquired_book == datetime(
         2024,
         1,
         3,
         12,
         tzinfo=UTC,
     )
-    assert by_key["asin:PRINT"].events[0].type == (AcquisitionEventType.PRINT_ACQUIRED)
-    assert by_key["asin:PRINT"].events[0].timestamp == datetime(
+    assert by_key["asin:PRINTPRINT"].events[0].type == (
+        AcquisitionEventType.PRINT_ACQUIRED
+    )
+    assert by_key["asin:PRINTPRINT"].events[0].timestamp == datetime(
         2023,
         2,
         1,
         9,
         tzinfo=UTC,
     )
-    assert by_key["asin:PRINT"].acquired_sample is None
-    assert by_key["asin:PRINT"].acquired_book == datetime(
+    assert by_key["asin:PRINTPRINT"].acquired_sample is None
+    assert by_key["asin:PRINTPRINT"].acquired_book == datetime(
         2023,
         2,
         1,
@@ -178,7 +180,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
     )
     assert all(
         event.timestamp != datetime(2024, 1, 1, 10, 5, tzinfo=UTC)
-        for event in by_key["asin:BOOK"].events
+        for event in by_key["asin:BOOKBOOK12"].events
     )
 
     runner = CliRunner()
@@ -191,10 +193,10 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         row["key"]: row
         for row in csv.DictReader(tsv_result.output.splitlines(), dialect="excel-tab")
     }
-    assert tsv_rows["asin:BOOK"]["acquired_sample"] == ("2024-01-01T10:00:00Z")
-    assert tsv_rows["asin:BOOK"]["acquired_book"] == ("2024-01-03T12:00:00Z")
-    assert tsv_rows["asin:PRINT"]["acquired_sample"] == ""
-    assert tsv_rows["asin:PRINT"]["acquired_book"] == ("2023-02-01T09:00:00Z")
+    assert tsv_rows["asin:BOOKBOOK12"]["acquired_sample"] == ("2024-01-01T10:00:00Z")
+    assert tsv_rows["asin:BOOKBOOK12"]["acquired_book"] == ("2024-01-03T12:00:00Z")
+    assert tsv_rows["asin:PRINTPRINT"]["acquired_sample"] == ""
+    assert tsv_rows["asin:PRINTPRINT"]["acquired_book"] == ("2023-02-01T09:00:00Z")
 
     json_result = runner.invoke(
         main,

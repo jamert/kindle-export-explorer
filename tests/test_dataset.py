@@ -4,6 +4,7 @@ import pytest
 
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
+    ASIN,
     CustomerRelationshipIndexSourceRecord,
     OwnershipType,
     parse_cri,
@@ -32,7 +33,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     )
     assert isinstance(record, CustomerRelationshipIndexSourceRecord)
     assert record == CustomerRelationshipIndexSourceRecord(
-        asin="B123456789",
+        asin=ASIN("B123456789"),
         product_name="Book",
         ownership_type=OwnershipType.SAMPLE_OWNER,
         created_at=datetime(2024, 1, 3, 12, 0, 1, tzinfo=UTC),
@@ -42,6 +43,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         series_title="Series B000000001",
         position_in_collection=2,
     )
+    assert isinstance(record.asin, ASIN)
     assert record.ownership_type is OwnershipType.SAMPLE_OWNER
     assert record.is_sample()
 
@@ -54,6 +56,18 @@ _ITEM = {
     "Created At": "2024-01-03T12:00:01Z",
     "Marketplace": "amazon.com",
 }
+
+
+def test_asin_preserves_leading_zeros() -> None:
+    assert ASIN("0151003696") == "0151003696"
+
+
+@pytest.mark.parametrize(
+    "value", ["", "B12345678", "B1234567890", "b123456789", "B12345678-"]
+)
+def test_parse_cri_rejects_invalid_asins(value: str) -> None:
+    result = parse_cri({**_ITEM, "ASIN": value, "Position In Collection": "2"})
+    assert result == Rejected(RejectionReason.CONVERSION)
 
 
 def test_parse_cri_filters_non_items() -> None:

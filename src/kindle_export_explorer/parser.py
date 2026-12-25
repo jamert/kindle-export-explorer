@@ -52,6 +52,9 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     from their values before missing markers or type conversions are applied.
     Return False to reject the row, True to continue parsing.
 
+    String subclasses must accept a single string and raise ValueError for
+    invalid values, which the parser reports as conversion rejections.
+
     No missing markers are implicit. Include "" in MISSING to treat blanks as missing.
     An explicit col(missing=...) replaces the dataset markers for that field.
     Missing values become None for optional fields and filter the row otherwise.
@@ -83,7 +86,7 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         # raise TypeError when the field has unsupported type
         if field_type is not str:
             convert = CONVERTERS.get(field_type)
-            if isinstance(field_type, type) and issubclass(field_type, StrEnum):
+            if isinstance(field_type, type) and issubclass(field_type, str):
                 convert = field_type
             if convert is None:
                 raise TypeError(
