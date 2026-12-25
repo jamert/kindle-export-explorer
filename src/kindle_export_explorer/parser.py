@@ -47,6 +47,10 @@ class Rejected:
 def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
     """Build a parser for CSV-based source record.
 
+    The optional __prefilter__(row) sees all columns with whitespace stripped
+    from their values before missing markers or type conversions are applied.
+    Return False to reject the row, True to continue parsing.
+
     No missing markers are implicit. Include "" in MISSING to treat blanks as missing.
     An explicit col(missing=...) replaces the dataset markers for that field.
     Missing values become None for optional fields and filter the row otherwise.
@@ -54,6 +58,9 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     if not is_dataclass(record_type):
         raise TypeError("expected a dataclass")
 
+    prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
+        record_type, "__prefilter__", None
+    )
     dataset_missing = _make_string_set(record_type, "MISSING")
 
     columns: dict[str, Column] = {}
@@ -92,9 +99,15 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         columns[field.name] = Column(header, optional, missing)
 
     def parse(row: Mapping[str, str]) -> T | Rejected:
+        # TODO: move the normalization boundary closer to CSV reading
+        row = {key: value.strip() for key, value in row.items()}
+
+        if prefilter is not None and not prefilter(row):
+            return Rejected(RejectionReason.FILTER)
+
         kwargs: dict[str, Cell] = {}
         for name, column in columns.items():
-            value = row.get(column.header, "").strip()
+            value = row.get(column.header, "")
 
             # process explicitly configured missing values
             if value in column.missing:

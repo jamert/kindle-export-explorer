@@ -1,3 +1,4 @@
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import ClassVar
 
@@ -20,6 +21,20 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     assert parse({"Book Title": "unknown", "ID": "1", "Notes": " unknown "}) == (
         ExampleRecord("unknown", "1", None)
     )
+
+
+def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
+    @dataclass
+    class Book:
+        pages: int
+
+        @staticmethod
+        def __prefilter__(row: Mapping[str, str]) -> bool:
+            return row["Kind"] == "Book" and row["Pages"] == "42"
+
+    parse = parser_for(Book)
+    assert parse({"Kind": " Book ", "Pages": " 42 "}) == Book(42)
+    assert parse({"Kind": "List", "Pages": " 42 "}) == Rejected(RejectionReason.FILTER)
 
 
 def test_blank_cells_are_not_implicitly_missing() -> None:

@@ -30,7 +30,6 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     assert record == CustomerRelationshipIndexSourceRecord(
         asin="B123456789",
         product_name="Book",
-        resource_type="ITEM",
         ownership_type="Sample Owner",
         sortable_title="Book, The",
         sortable_author_name="Writer, A",
@@ -49,6 +48,21 @@ _ITEM = {
     "Ownership Type": "Item Owner",
     "Marketplace": "amazon.com",
 }
+
+
+def test_parse_cri_filters_non_items() -> None:
+    result = parse_cri(
+        {**_ITEM, "Resource Type": "LIST", "Position In Collection": "2"}
+    )
+    assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_parse_cri_keeps_unowned_items() -> None:
+    record = parse_cri(
+        {**_ITEM, "Ownership Type": "Not Interested", "Position In Collection": "2"}
+    )
+    assert isinstance(record, CustomerRelationshipIndexSourceRecord)
+    assert not record.is_owned_item()
 
 
 def test_parse_cri_accepts_missing_sort_and_series_fields() -> None:
