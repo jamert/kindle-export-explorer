@@ -5,6 +5,7 @@ import pytest
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
+    OwnershipType,
     parse_cri,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
@@ -33,7 +34,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     assert record == CustomerRelationshipIndexSourceRecord(
         asin="B123456789",
         product_name="Book",
-        ownership_type="Sample Owner",
+        ownership_type=OwnershipType.SAMPLE_OWNER,
         created_at=datetime(2024, 1, 3, 12, 0, 1, tzinfo=UTC),
         sortable_title="Book, The",
         sortable_author_name="Writer, A",
@@ -41,6 +42,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         series_title="Series B000000001",
         position_in_collection=2,
     )
+    assert record.ownership_type is OwnershipType.SAMPLE_OWNER
     assert record.is_sample()
 
 
@@ -61,9 +63,10 @@ def test_parse_cri_filters_non_items() -> None:
     assert result == Rejected(RejectionReason.FILTER)
 
 
-def test_parse_cri_filters_unowned_items() -> None:
+@pytest.mark.parametrize("value", ["Not Interested", "Unknown"])
+def test_parse_cri_filters_unsupported_ownership_types(value: str) -> None:
     result = parse_cri(
-        {**_ITEM, "Ownership Type": "Not Interested", "Position In Collection": "2"}
+        {**_ITEM, "Ownership Type": value, "Position In Collection": "2"}
     )
     assert result == Rejected(RejectionReason.FILTER)
 
@@ -79,6 +82,8 @@ def test_parse_cri_accepts_missing_sort_and_series_fields() -> None:
         }
     )
     assert isinstance(record, CustomerRelationshipIndexSourceRecord)
+    assert record.ownership_type is OwnershipType.ITEM_OWNER
+    assert not record.is_sample()
     assert record.sortable_title is None
     assert record.sortable_author_name is None
     assert record.series_title is None

@@ -1,6 +1,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
+from enum import StrEnum
 from typing import ClassVar
 
 import pytest
@@ -159,6 +160,22 @@ def test_optional_datetime_preserves_offsets_and_rejects_invalid_values() -> Non
     assert event.created_at.isoformat() == timestamp
     assert parse({"Created At": "unknown"}) == Event(None)
     assert parse({"Created At": "invalid"}) == Rejected(RejectionReason.CONVERSION)
+
+
+def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> None:
+    class Format(StrEnum):
+        PRINT = "Print"
+
+    @dataclass
+    class Book:
+        format: Format | None = field(metadata=col(missing="N/A"))
+
+    parse = parser_for(Book)
+    book = parse({"Format": "Print"})
+    assert isinstance(book, Book)
+    assert book.format is Format.PRINT
+    assert parse({"Format": "N/A"}) == Book(None)
+    assert parse({"Format": "PRINT"}) == Rejected(RejectionReason.CONVERSION)
 
 
 def test_constructor_errors_are_not_conversion_rejections() -> None:

@@ -82,6 +82,8 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         # raise TypeError when the field has unsupported type
         if field_type is not str:
             convert = CONVERTERS.get(field_type)
+            if isinstance(field_type, type) and issubclass(field_type, StrEnum):
+                convert = field_type
             if convert is None:
                 raise TypeError(
                     f"{record_type.__name__}.{field.name}: unsupported field type "
