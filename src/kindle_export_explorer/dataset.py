@@ -4,6 +4,7 @@ Source record descriptions and parsers definitions for used datasets.
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import ClassVar
 
 from .parser import col, parser_for
@@ -23,6 +24,7 @@ class CustomerRelationshipIndexSourceRecord:
     asin: str = field(metadata=col("ASIN"))
     product_name: str
     ownership_type: str
+    created_at: datetime
     sortable_title: str | None
     sortable_author_name: str | None
     marketplace: str

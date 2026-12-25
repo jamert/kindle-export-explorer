@@ -1,5 +1,6 @@
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import ClassVar
 
 import pytest
@@ -143,6 +144,21 @@ def test_optional_integer_markers_are_local_to_each_field() -> None:
     assert parse({"Page Count": "N/A", "Edition": "0"}) == Book(None, 0)
     result = parse({"Page Count": "100", "Edition": "unknown"})
     assert result == Rejected(RejectionReason.CONVERSION)
+
+
+def test_optional_datetime_preserves_offsets_and_rejects_invalid_values() -> None:
+    @dataclass
+    class Event:
+        created_at: datetime | None = field(metadata=col(missing="unknown"))
+
+    parse = parser_for(Event)
+    timestamp = "2024-01-03T12:00:01.123456+05:30"
+    event = parse({"Created At": timestamp})
+    assert isinstance(event, Event)
+    assert event.created_at is not None
+    assert event.created_at.isoformat() == timestamp
+    assert parse({"Created At": "unknown"}) == Event(None)
+    assert parse({"Created At": "invalid"}) == Rejected(RejectionReason.CONVERSION)
 
 
 def test_constructor_errors_are_not_conversion_rejections() -> None:

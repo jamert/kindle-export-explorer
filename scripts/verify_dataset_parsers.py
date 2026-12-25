@@ -168,9 +168,11 @@ def main() -> int:
     ...         archive.writestr(
     ...             "Kindle/data/CustomerRelationshipIndex.1.csv",
     ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...             "Position In Collection\n"
-    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com,Not Available\n"
-    ...             "Not Available,Not Available,LIST,List Owner,amazon.com,Not Available\n",
+    ...             "Position In Collection,Created At\n"
+    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com,Not Available,"
+    ...             "2024-01-03T12:00:01Z\n"
+    ...             "Not Available,Not Available,LIST,List Owner,amazon.com,Not Available,"
+    ...             "2024-01-03T12:00:02Z\n",
     ...         )
     ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):
@@ -184,9 +186,9 @@ def main() -> int:
     ...     path = Path(tmp) / "CustomerRelationshipIndex.csv"
     ...     _ = path.write_text(
     ...         "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...         "Position In Collection\n"
-    ...         "A,Book A,ITEM,Item Owner,amazon.com,invalid\n"
-    ...         "B,Book B,ITEM,Item Owner,amazon.com,2\n"
+    ...         "Position In Collection,Created At\n"
+    ...         "A,Book A,ITEM,Item Owner,amazon.com,invalid,2024-01-03T12:00:01Z\n"
+    ...         "B,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z\n"
     ...     )
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
     ...         main()

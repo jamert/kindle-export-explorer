@@ -5,16 +5,17 @@ Small internal framework for making parsers for source records.
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
+from datetime import datetime
 from enum import StrEnum
 from types import NoneType, UnionType
 from typing import cast, get_args, get_type_hints
 
 __all__ = ["Rejected", "RejectionReason", "col", "parser_for"]
 
-type Cell = str | int | None
+type Cell = str | int | datetime | None
 type Converter = Callable[[str], Cell]
 
-CONVERTERS: dict[object, Converter] = {int: int}
+CONVERTERS: dict[object, Converter] = {int: int, datetime: datetime.fromisoformat}
 
 
 @dataclass(frozen=True, slots=True)

@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 import pytest
 
 from kindle_export_explorer import books
@@ -15,6 +17,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
             "Product Name": " Book ",
             "Resource Type": " ITEM ",
             "Ownership Type": " Sample Owner ",
+            "Created At": " 2024-01-03T12:00:01Z ",
             "Sortable Title": "Book, The",
             "Sortable Author Name": "Writer, A",
             "Marketplace": " amazon.com ",
@@ -31,6 +34,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         asin="B123456789",
         product_name="Book",
         ownership_type="Sample Owner",
+        created_at=datetime(2024, 1, 3, 12, 0, 1, tzinfo=UTC),
         sortable_title="Book, The",
         sortable_author_name="Writer, A",
         marketplace="amazon.com",
@@ -45,6 +49,7 @@ _ITEM = {
     "Product Name": "Book",
     "Resource Type": "ITEM",
     "Ownership Type": "Item Owner",
+    "Created At": "2024-01-03T12:00:01Z",
     "Marketplace": "amazon.com",
 }
 
