@@ -10,12 +10,17 @@ from enum import StrEnum
 from types import NoneType, UnionType
 from typing import cast, get_args, get_type_hints
 
-__all__ = ["Rejected", "RejectionReason", "col", "parser_for"]
+__all__ = ["ColumnNaming", "Rejected", "RejectionReason", "col", "parser_for"]
 
 type Cell = str | int | datetime | None
 type Converter = Callable[[str], Cell]
 
 CONVERTERS: dict[object, Converter] = {int: int, datetime: datetime.fromisoformat}
+
+
+class ColumnNaming(StrEnum):
+    SNAKE_CASE = "snake_case"
+    CAPITALIZED = "capitalized"
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,6 +53,10 @@ class Rejected:
 def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
     """Build a parser for CSV-based source record.
 
+    Headers default to field names (ColumnNaming.SNAKE_CASE). Set COLUMN_NAMING
+    to ColumnNaming.CAPITALIZED for "Book Title" instead of "book_title".
+    An explicit col("...") header takes precedence over either convention.
+
     The optional __prefilter__(row) sees all columns with whitespace stripped
     from their values before missing markers or type conversions are applied.
     Return False to reject the row, True to continue parsing.
@@ -63,6 +72,12 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         raise TypeError("expected a dataclass")
 
     # dataset-level directives
+    column_naming: ColumnNaming = getattr(
+        record_type, "COLUMN_NAMING", ColumnNaming.SNAKE_CASE
+    )
+    if type(column_naming) is not ColumnNaming:
+        raise TypeError(f"{record_type.__name__}.COLUMN_NAMING must be a ColumnNaming")
+
     prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
         record_type, "__prefilter__", None
     )
@@ -95,9 +110,14 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
                 )
             converters[field.name] = convert
 
-        # use explicit column name or convert field name by word capitalization
+        # use the explicit column name or the dataset naming convention
         override: str | None = field.metadata.get("column")
-        header = override or " ".join(map(str.capitalize, field.name.split("_")))
+        if override is not None:
+            header = override
+        elif column_naming is ColumnNaming.CAPITALIZED:
+            header = " ".join(map(str.capitalize, field.name.split("_")))
+        else:
+            header = field.name
 
         # an explicit empty missing set on field level disables dataset-level missing values
         missing: frozenset[str] | None = field.metadata.get("missing")

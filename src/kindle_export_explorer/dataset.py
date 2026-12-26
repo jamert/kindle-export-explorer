@@ -9,7 +9,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import ClassVar, Self
 
-from .parser import col, parser_for
+from .parser import ColumnNaming, col, parser_for
 
 
 class ASIN(str):
@@ -26,6 +26,7 @@ class OwnershipType(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class CustomerRelationshipIndexSourceRecord:
+    COLUMN_NAMING: ClassVar[ColumnNaming] = ColumnNaming.CAPITALIZED
     MISSING: ClassVar[str] = "Not Available"
 
     @staticmethod

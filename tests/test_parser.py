@@ -6,11 +6,19 @@ from typing import ClassVar
 
 import pytest
 
-from kindle_export_explorer.parser import Rejected, RejectionReason, col, parser_for
+from kindle_export_explorer.parser import (
+    ColumnNaming,
+    Rejected,
+    RejectionReason,
+    col,
+    parser_for,
+)
 
 
 @dataclass
 class ExampleRecord:
+    COLUMN_NAMING: ClassVar[ColumnNaming] = ColumnNaming.CAPITALIZED
+
     book_title: str
     identifier: str = field(metadata=col("ID"))
     notes: str | None = field(metadata=col(missing="unknown"))
@@ -25,6 +33,16 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     )
 
 
+def test_parser_for_rejects_plain_string_column_naming() -> None:
+    @dataclass
+    class Book:
+        COLUMN_NAMING: ClassVar[str] = "capitalized"
+        title: str
+
+    with pytest.raises(TypeError, match=r"Book\.COLUMN_NAMING must be a ColumnNaming"):
+        parser_for(Book)
+
+
 def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
     @dataclass
     class Book:
@@ -32,11 +50,11 @@ def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
 
         @staticmethod
         def __prefilter__(row: Mapping[str, str]) -> bool:
-            return row["Kind"] == "Book" and row["Pages"] == "42"
+            return row["kind"] == "Book" and row["pages"] == "42"
 
     parse = parser_for(Book)
-    assert parse({"Kind": " Book ", "Pages": " 42 "}) == Book(42)
-    assert parse({"Kind": "List", "Pages": " 42 "}) == Rejected(RejectionReason.FILTER)
+    assert parse({"kind": " Book ", "pages": " 42 "}) == Book(42)
+    assert parse({"kind": "List", "pages": " 42 "}) == Rejected(RejectionReason.FILTER)
 
 
 def test_blank_cells_are_not_implicitly_missing() -> None:
@@ -45,7 +63,7 @@ def test_blank_cells_are_not_implicitly_missing() -> None:
         title: str
         author: str | None
 
-    assert parser_for(Book)({"Title": "", "Author": "  "}) == Book("", "")
+    assert parser_for(Book)({"title": "", "author": "  "}) == Book("", "")
 
 
 def test_column_markers_replace_dataset_markers_including_blanks() -> None:
@@ -59,11 +77,11 @@ def test_column_markers_replace_dataset_markers_including_blanks() -> None:
         label: str = field(metadata=col(missing=set()))
 
     parse = parser_for(Book)
-    row = {"Name": "Book", "Author": "unknown", "Notes": "unknown", "Label": ""}
+    row = {"Name": "Book", "author": "unknown", "notes": "unknown", "label": ""}
     assert parse(row) == Book("Book", None, "unknown", "")
-    assert parse({**row, "Notes": "N/A"}) == Book("Book", None, None, "")
+    assert parse({**row, "notes": "N/A"}) == Book("Book", None, None, "")
 
-    row = {"Name": "Book", "Author": "", "Notes": "", "Label": "unknown"}
+    row = {"Name": "Book", "author": "", "notes": "", "label": "unknown"}
     assert parse(row) == Book("Book", None, "", "unknown")
     assert parse({"Name": "unknown"}) == Rejected(RejectionReason.FILTER)
     assert parse({"Name": " "}) == Rejected(RejectionReason.FILTER)
@@ -112,16 +130,16 @@ def test_missing_required_fields_filter_the_row() -> None:
         title: str = field(metadata=col(missing={"", "N/A"}))
 
     parse = parser_for(Book)
-    assert parse({"Pages": " 0 ", "Title": " Book "}) == Book(0, "Book")
-    assert parse({"Pages": "invalid", "Title": "Book"}) == Rejected(
+    assert parse({"pages": " 0 ", "title": " Book "}) == Book(0, "Book")
+    assert parse({"pages": "invalid", "title": "Book"}) == Rejected(
         RejectionReason.CONVERSION
     )
     for row in (
-        {"Pages": "10", "Title": " N/A "},
-        {"Pages": "10", "Title": "  "},
-        {"Pages": "unknown", "Title": "Book"},
-        {"Pages": "", "Title": "Book"},
-        {"Title": "Book"},
+        {"pages": "10", "title": " N/A "},
+        {"pages": "10", "title": "  "},
+        {"pages": "unknown", "title": "Book"},
+        {"pages": "", "title": "Book"},
+        {"title": "Book"},
     ):
         assert parse(row) == Rejected(RejectionReason.FILTER)
 
@@ -137,13 +155,13 @@ def test_optional_integer_markers_are_local_to_each_field() -> None:
         edition: None | int
 
     parse = parser_for(Book)
-    assert parse({"Page Count": "100", "Edition": ""}) == Book(100, None)
-    assert parse({"Page Count": "", "Edition": "2"}) == Rejected(
+    assert parse({"Page Count": "100", "edition": ""}) == Book(100, None)
+    assert parse({"Page Count": "", "edition": "2"}) == Rejected(
         RejectionReason.CONVERSION
     )
-    assert parse({"Page Count": " unknown ", "Edition": "2"}) == Book(None, 2)
-    assert parse({"Page Count": "N/A", "Edition": "0"}) == Book(None, 0)
-    result = parse({"Page Count": "100", "Edition": "unknown"})
+    assert parse({"Page Count": " unknown ", "edition": "2"}) == Book(None, 2)
+    assert parse({"Page Count": "N/A", "edition": "0"}) == Book(None, 0)
+    result = parse({"Page Count": "100", "edition": "unknown"})
     assert result == Rejected(RejectionReason.CONVERSION)
 
 
@@ -154,12 +172,12 @@ def test_optional_datetime_preserves_offsets_and_rejects_invalid_values() -> Non
 
     parse = parser_for(Event)
     timestamp = "2024-01-03T12:00:01.123456+05:30"
-    event = parse({"Created At": timestamp})
+    event = parse({"created_at": timestamp})
     assert isinstance(event, Event)
     assert event.created_at is not None
     assert event.created_at.isoformat() == timestamp
-    assert parse({"Created At": "unknown"}) == Event(None)
-    assert parse({"Created At": "invalid"}) == Rejected(RejectionReason.CONVERSION)
+    assert parse({"created_at": "unknown"}) == Event(None)
+    assert parse({"created_at": "invalid"}) == Rejected(RejectionReason.CONVERSION)
 
 
 def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> None:
@@ -171,11 +189,11 @@ def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> Non
         format: Format | None = field(metadata=col(missing="N/A"))
 
     parse = parser_for(Book)
-    book = parse({"Format": "Print"})
+    book = parse({"format": "Print"})
     assert isinstance(book, Book)
     assert book.format is Format.PRINT
-    assert parse({"Format": "N/A"}) == Book(None)
-    assert parse({"Format": "PRINT"}) == Rejected(RejectionReason.CONVERSION)
+    assert parse({"format": "N/A"}) == Book(None)
+    assert parse({"format": "PRINT"}) == Rejected(RejectionReason.CONVERSION)
 
 
 def test_constructor_errors_are_not_conversion_rejections() -> None:
@@ -188,7 +206,7 @@ def test_constructor_errors_are_not_conversion_rejections() -> None:
 
     parse = parser_for(Book)
     with pytest.raises(ValueError, match="invalid record"):
-        parse({"Pages": "100"})
+        parse({"pages": "100"})
 
 
 def test_parser_for_ignores_fields_excluded_from_init() -> None:
@@ -198,4 +216,4 @@ def test_parser_for_ignores_fields_excluded_from_init() -> None:
         pages: int = field(init=False, default=0)
 
     parse = parser_for(Book)
-    assert parse({"Title": "Example", "Pages": "42"}) == Book("Example")
+    assert parse({"title": "Example", "pages": "42"}) == Book("Example")
