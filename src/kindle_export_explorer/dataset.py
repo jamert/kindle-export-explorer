@@ -26,6 +26,7 @@ class OwnershipType(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class CustomerRelationshipIndexSourceRecord:
+    NAME_PATTERN: ClassVar[str] = "CustomerRelationshipIndex"
     COLUMN_NAMING: ClassVar[ColumnNaming] = ColumnNaming.CAPITALIZED
     MISSING: ClassVar[str] = "Not Available"
 

@@ -19,6 +19,7 @@ from .books import (
     ExportPath,
     clean,
 )
+from .dataset import CustomerRelationshipIndexSourceRecord
 
 # Canonical acquisition model
 
@@ -281,7 +282,7 @@ def _assemble_acquisition_records(
                 ),
             )
 
-    relationship_paths = files.named("CustomerRelationshipIndex")
+    relationship_paths = files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN)
     if relationship_paths:
         recognized = True
     for row in _csv_rows(

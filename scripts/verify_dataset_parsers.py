@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify parsed records in the CSV datasets under KINDLE_EXPORT_PATH.
 
-Discovery pairs local ``parse_*`` functions returning ``<Dataset>SourceRecord | Rejected``
-with CSV files named for ``<Dataset>``.
+Discovery pairs local ``parse_*`` functions returning ``T | Rejected`` with CSV files
+whose names contain the record type's ``NAME_PATTERN`` (case-insensitive).
 """
 
 import csv
@@ -13,7 +13,7 @@ from dataclasses import fields, is_dataclass
 from functools import singledispatch
 from inspect import isfunction
 from pathlib import Path
-from typing import get_args, get_type_hints
+from typing import ClassVar, Protocol, TypeGuard, get_args, get_type_hints
 
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles, ExportPath
@@ -21,21 +21,17 @@ from kindle_export_explorer.parser import Rejected, RejectionReason
 from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
 type Row = Mapping[str, str]
-type RowParser = Callable[[Row], object]
+type SourceRecordParser = Callable[[Row], object]
 
 PARSER_PREFIX = "parse_"
-SOURCE_RECORD_SUFFIX = "SourceRecord"
 
 
-def declared_parsers() -> Iterator[tuple[str, RowParser]]:
-    """Yield dataset names and their corresponding parser functions.
+class SourceRecord(Protocol):
+    NAME_PATTERN: ClassVar[str]
 
-    Name of the source record (after stripping 'SourceRecord' suffix)
-      should allow for search for corresponding dataset files.
-    Parser must have a signature TSourceRecord | Rejected.
 
-    TODO: return TSourceRecord instead of str when file name is put into record metadata
-    """
+def declared_parsers() -> Iterator[tuple[type[SourceRecord], SourceRecordParser]]:
+    """Yield source record types and their corresponding parser functions."""
     for name in dir(dataset):
         if not name.startswith(PARSER_PREFIX):
             continue
@@ -46,12 +42,18 @@ def declared_parsers() -> Iterator[tuple[str, RowParser]]:
         for record_type in get_args(result_type):
             if not isinstance(record_type, type) or not is_dataclass(record_type):
                 continue
-            record_name = record_type.__name__
-            if (
-                record_name.endswith(SOURCE_RECORD_SUFFIX)
-                and result_type == record_type | Rejected
-            ):
-                yield record_name.removesuffix(SOURCE_RECORD_SUFFIX), parse
+            if result_type != record_type | Rejected:
+                continue
+            if not _has_name_pattern(record_type):
+                raise TypeError(
+                    f"{record_type.__name__}.NAME_PATTERN must be a non-empty string"
+                )
+            yield record_type, parse
+
+
+def _has_name_pattern(record_type: type) -> TypeGuard[type[SourceRecord]]:
+    pattern: object = getattr(record_type, "NAME_PATTERN", None)
+    return isinstance(pattern, str) and bool(pattern.strip())
 
 
 @singledispatch
@@ -95,7 +97,10 @@ def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
             yield line, row
 
 
-def verify_dataset(files: ExportFiles, name: str, parse: RowParser) -> bool:
+def verify_dataset(
+    files: ExportFiles, record_type: type[SourceRecord], parse: SourceRecordParser
+) -> bool:
+    name = record_type.NAME_PATTERN
     paths = files.named(name)
     if not paths:
         print(f"{name}: no matching CSV files (skipped)")
@@ -201,6 +206,7 @@ def main() -> int:
 
     >>> @dataclass
     ... class ProbeSourceRecord:
+    ...     NAME_PATTERN: ClassVar[str] = "Probe"
     ...     left: object
     ...     right: object
     >>> def parse_probe(row: Row) -> ProbeSourceRecord | Rejected:
@@ -215,7 +221,7 @@ def main() -> int:
     ...     _ = (path / "Probe.2.csv").write_text(
     ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
     ...     )
-    ...     verify_dataset(ExportFiles(path), "Probe", parse_probe)
+    ...     verify_dataset(ExportFiles(path), ProbeSourceRecord, parse_probe)
     Probe: 7 checked / 1 passed / 0 filtered / 6 failed
       Probe.1.csv:3-4: left=' line 1\nline 2', right='trailing '
       Probe.1.csv:5: ValueError: bad row
@@ -232,8 +238,8 @@ def main() -> int:
     try:
         files = ExportFiles(Path(export_path))
         passed = True
-        for name, parse in declared_parsers():
-            if not verify_dataset(files, name, parse):
+        for record_type, parse in declared_parsers():
+            if not verify_dataset(files, record_type, parse):
                 passed = False
     except (ExportError, OSError, UnicodeError, csv.Error) as exc:
         print(f"Cannot verify export: {exc}", file=sys.stderr)

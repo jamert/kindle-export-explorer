@@ -371,7 +371,7 @@ def _raise_if_book_files_missing(files: ExportFiles) -> None:
     """Raise when the export contains no files used to reconstruct books."""
     required_files = (
         files.named("Digital.Content.Ownership", ".json"),
-        files.named("CustomerRelationshipIndex"),
+        files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN),
         files.named("BookRelation.csv"),
         files.named("DocumentMetadata"),
         files.named("CollectionRightsDatastore"),
@@ -476,7 +476,7 @@ def _process_customer_relationship_index_records(
 ) -> None:
     for _, row in _csv_rows(
         files.root,
-        files.named("CustomerRelationshipIndex"),
+        files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN),
     ):
         record = dataset.parse_cri(row)
         if isinstance(record, Rejected):
