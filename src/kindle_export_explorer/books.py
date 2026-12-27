@@ -589,13 +589,14 @@ def _process_customer_genres_records(
 ) -> None:
     for _, row in _csv_rows(
         files.root,
-        files.named("CustomerGenres"),
-        lambda row: catalog.has_records_for_asin(row.get("ASIN")),
+        files.source(dataset.CustomerGenresSourceRecord),
     ):
-        genre = clean(row.get("Genre"))
-        if genre:
-            for book in catalog.records_for_asin(row.get("ASIN")):
-                book.metadata.genres.add(genre)
+        record = dataset.parse_customer_genres(row)
+        if isinstance(record, Rejected):
+            continue
+
+        for book in catalog.records_for_asin(record.asin):
+            book.metadata.genres.add(record.genre)
 
 
 # Canonical conversion

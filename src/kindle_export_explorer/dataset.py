@@ -61,18 +61,8 @@ parse_cri = parser_for(CustomerRelationshipIndexSourceRecord)
 @source_record(
     filename_pattern="CustomerAuthorNameRelationship",
     column_naming=ColumnNaming.CAPITALIZED,
-    missing="",
 )
 class CustomerAuthorNameRelationshipSourceRecord:
-    @staticmethod
-    def __prefilter__(row: Mapping[str, str]) -> bool:
-        return row.get("Author Name", "").casefold() not in (
-            "not available",
-            "not applicable",
-            "null",
-            "none",
-        )
-
     asin: ASIN = field(metadata=col("ASIN"))
     author_name: str
 
@@ -80,7 +70,7 @@ class CustomerAuthorNameRelationshipSourceRecord:
 parse_author_name_relationship = parser_for(CustomerAuthorNameRelationshipSourceRecord)
 
 
-@source_record(filename_pattern="CustomerAuthorIdRelationship", missing="")
+@source_record(filename_pattern="CustomerAuthorIdRelationship")
 class CustomerAuthorIdRelationshipSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     author_asin: AuthorASIN = field(metadata=col("Author ID"))
@@ -92,7 +82,7 @@ parse_author_id_relationship = parser_for(CustomerAuthorIdRelationshipSourceReco
 @source_record(
     filename_pattern="BookRelation",
     column_naming=ColumnNaming.CAPITALIZED,
-    missing={"", "Not Available"},
+    missing="Not Available",
 )
 class BookRelationSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
@@ -100,3 +90,15 @@ class BookRelationSourceRecord:
 
 
 parse_book_relation = parser_for(BookRelationSourceRecord)
+
+
+@source_record(
+    filename_pattern="CustomerGenres",
+    column_naming=ColumnNaming.CAPITALIZED,
+)
+class CustomerGenresSourceRecord:
+    asin: ASIN = field(metadata=col("ASIN"))
+    genre: str
+
+
+parse_customer_genres = parser_for(CustomerGenresSourceRecord)

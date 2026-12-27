@@ -274,8 +274,6 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
             ["BOTHBOTH12", "Writer, Primary"],
             [" BOTHBOTH12 ", " Writer, Second "],
             ["BOTHBOTH12", "Writer, Second"],
-            ["BOTHBOTH12", "NOT AVAILABLE"],
-            ["BOTHBOTH12"],
             ["UNOWNED001", "Unowned Author"],
         ],
     )
@@ -387,7 +385,7 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
         tmp_path,
         "uli/CustomerGenres.1.csv",
         ["ASIN", "Genre"],
-        [["PRINTPRINT", "History"]],
+        [[" PRINTPRINT ", " History "]],
     )
     write_csv(
         tmp_path,

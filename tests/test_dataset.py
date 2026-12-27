@@ -9,12 +9,14 @@ from kindle_export_explorer.dataset import (
     BookRelationSourceRecord,
     CustomerAuthorIdRelationshipSourceRecord,
     CustomerAuthorNameRelationshipSourceRecord,
+    CustomerGenresSourceRecord,
     CustomerRelationshipIndexSourceRecord,
     OwnershipType,
     parse_author_id_relationship,
     parse_author_name_relationship,
     parse_book_relation,
     parse_cri,
+    parse_customer_genres,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
 
@@ -139,16 +141,6 @@ def test_parse_author_name_relationship_maps_and_normalizes_cells() -> None:
     assert record.author_name == "Jullien, François"
 
 
-@pytest.mark.parametrize(
-    "value", ["", " ", "NOT AVAILABLE", "Not Applicable", "Null", "none"]
-)
-def test_parse_author_name_relationship_filters_missing_names(value: str) -> None:
-    result = parse_author_name_relationship(
-        {"ASIN": "BOOK000001", "Author Name": value}
-    )
-    assert result == Rejected(RejectionReason.FILTER)
-
-
 def test_parse_author_name_relationship_rejects_invalid_book_asin() -> None:
     result = parse_author_name_relationship({"ASIN": "WRONG", "Author Name": "Writer"})
     assert result == Rejected(RejectionReason.CONVERSION)
@@ -165,17 +157,12 @@ def test_parse_author_id_relationship_maps_and_validates_ids() -> None:
     assert record.author_asin == "AUTHOR0001"
 
 
-@pytest.mark.parametrize(
-    ("author_id", "reason"),
-    [("", RejectionReason.FILTER), ("AUTHOR-001", RejectionReason.CONVERSION)],
-)
-def test_parse_author_id_relationship_rejects_bad_author_ids(
-    author_id: str, reason: RejectionReason
-) -> None:
+@pytest.mark.parametrize("author_id", ["", "AUTHOR-001"])
+def test_parse_author_id_relationship_rejects_bad_author_ids(author_id: str) -> None:
     result = parse_author_id_relationship(
         {"ASIN": "BOOK000001", "Author ID": author_id}
     )
-    assert result == Rejected(reason)
+    assert result == Rejected(RejectionReason.CONVERSION)
 
 
 def test_parse_book_relation_uses_only_asin_and_product_name() -> None:
@@ -192,7 +179,18 @@ def test_parse_book_relation_uses_only_asin_and_product_name() -> None:
     assert record.product_name == "A Book"
 
 
-@pytest.mark.parametrize("title", ["", " Not Available "])
-def test_parse_book_relation_filters_missing_titles(title: str) -> None:
-    result = parse_book_relation({"ASIN": "BOOK000001", "Product Name": title})
+def test_parse_book_relation_filters_unavailable_titles() -> None:
+    result = parse_book_relation(
+        {"ASIN": "BOOK000001", "Product Name": " Not Available "}
+    )
     assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_parse_customer_genres_maps_and_normalizes_cells() -> None:
+    record = parse_customer_genres(
+        {"ASIN": " BOOK000001 ", "Genre": " Science & Math ", "Product Name": "A Book"}
+    )
+    assert isinstance(record, CustomerGenresSourceRecord)
+    assert isinstance(record.asin, ASIN)
+    assert record.asin == "BOOK000001"
+    assert record.genre == "Science & Math"
