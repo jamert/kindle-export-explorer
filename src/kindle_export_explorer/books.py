@@ -6,7 +6,7 @@ import csv
 import json
 import re
 import sys
-from collections.abc import Callable, Iterable, Iterator, Mapping
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path, PurePosixPath
@@ -115,18 +115,6 @@ class BooksSelector:
         return (
             not self.has_include or bool(identifiers & self.included)
         ) and not identifiers & self.excluded
-
-    def source_dict(self, values: Mapping[str, object]) -> bool:
-        """Select a parsed JSON object or CSV row by its book identifier."""
-        asin = _clean_identifier(values.get("ASIN"))
-        if not asin:
-            asin = clean_item_asin(values.get("item-ASIN"))
-        document_id = _clean_identifier(values.get("DocumentId"))
-        if asin:
-            return self.source_key(CanonicalKey(asin=asin))
-        if document_id:
-            return self.source_key(CanonicalKey(document_id=document_id))
-        return False
 
     def source_key(self, key: CanonicalKey) -> bool:
         """Select a source record whose canonical key is already known."""
@@ -352,7 +340,7 @@ def _assemble_source_records(
     _process_book_relation_records(files, catalog)
 
     # Personal documents have no ASIN, so preserve their Amazon document ID.
-    _process_document_metadata_records(files, selector, catalog)
+    _process_document_metadata_records(files, catalog)
     catalog.retain_visible_documents()
 
     # The Saga table provides explicit item-to-series metadata.
@@ -373,7 +361,7 @@ def _raise_if_book_files_missing(files: ExportFiles) -> None:
         files.named("Digital.Content.Ownership", ".json"),
         files.source(CustomerRelationshipIndexSourceRecord),
         files.source(dataset.BookRelationSourceRecord),
-        files.named("DocumentMetadata"),
+        files.source(dataset.DocumentMetadataSourceRecord),
         files.named("CollectionRightsDatastore"),
     )
     if not any(required_files):
@@ -494,19 +482,14 @@ def _process_book_relation_records(
 
 def _process_document_metadata_records(
     files: ExportFiles,
-    selector: BooksSelector,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.named("DocumentMetadata"),
-        selector.source_dict,
-    ):
-        document = catalog.document(row.get("DocumentId"))
+    for record in files.records(dataset.DocumentMetadataSourceRecord):
+        document = catalog.document(record.document_id)
         if document:
-            document.default = is_default_personal_document(row)
-            document.provider = clean(row.get("DocumentProvider"))
-            document.title = clean(row.get("Title"))
+            document.default = record.is_default()
+            document.provider = record.document_provider
+            document.title = record.title
 
 
 def _process_collection_rights_datastore_records(
@@ -990,16 +973,6 @@ def clean_item_asin(value: object) -> str:
     if result.casefold().startswith(prefix):
         return result[len(prefix) :]
     return result
-
-
-def is_default_personal_document(values: Mapping[str, object]) -> bool:
-    """Identify Amazon's Cloud Drive notice without relying on an account ID."""
-    provider = clean(values.get("DocumentProvider")).casefold()
-    filename = Path(clean(values.get("Filename"))).name.casefold()
-    return (
-        provider == "amazon cloud drive"
-        and filename == "notice from amazon cloud drive.docx"
-    )
 
 
 def _joined(values: Iterable[str]) -> str:

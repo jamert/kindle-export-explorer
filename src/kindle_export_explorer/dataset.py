@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from dataclasses import field
 from datetime import datetime
 from enum import StrEnum
+from pathlib import Path
 from typing import Self
 
 from .parser import ColumnNaming, col, source_record
@@ -89,3 +90,23 @@ class BookRelationSourceRecord:
 class CustomerGenresSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     genre: str
+
+
+@source_record(
+    filename_pattern="DocumentMetadata",
+    column_naming=ColumnNaming.PASCAL_CASE,
+)
+class DocumentMetadataSourceRecord:
+    document_id: str
+    title: str
+    document_provider: str
+    filename: str
+    entry_creation_date: datetime
+
+    def is_default(self) -> bool:
+        """Identify Amazon's Cloud Drive notice without relying on an account ID."""
+        filename = Path(self.filename).name.casefold()
+        return (
+            self.document_provider.casefold() == "amazon cloud drive"
+            and filename == "notice from amazon cloud drive.docx"
+        )

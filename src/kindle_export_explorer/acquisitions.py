@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import csv
 import json
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -16,10 +15,9 @@ from .books import (
     CanonicalKeyPredicate,
     ExportError,
     ExportFiles,
-    ExportPath,
     clean,
 )
-from .dataset import CustomerRelationshipIndexSourceRecord
+from .dataset import CustomerRelationshipIndexSourceRecord, DocumentMetadataSourceRecord
 
 # Canonical acquisition model
 
@@ -296,48 +294,23 @@ def _assemble_acquisition_records(
             ),
         )
 
-    document_paths = files.named("DocumentMetadata")
-    if document_paths:
+    if files.source(DocumentMetadataSourceRecord):
         recognized = True
-    for row in _csv_rows(
-        document_paths,
-        lambda row: _row_document_selected(row, "DocumentId", predicate),
-    ):
-        document_id = clean(row.get("DocumentId"))
-        if document_id:
-            catalog.add_document(
-                DocumentAcquisitionRecord(
-                    document_id=document_id,
-                    timestamp=_parse_timestamp(row.get("EntryCreationDate")),
-                ),
-            )
+    for document in files.records(DocumentMetadataSourceRecord):
+        if not document.document_id or not predicate(
+            CanonicalKey(document_id=document.document_id)
+        ):
+            continue
+        catalog.add_document(
+            DocumentAcquisitionRecord(
+                document_id=document.document_id,
+                timestamp=document.entry_creation_date,
+            ),
+        )
 
     if not recognized:
         raise ExportError(f"no recognized Kindle export files found in {root}")
     return catalog
-
-
-def _csv_rows(
-    paths: list[ExportPath],
-    predicate: Callable[[dict[str, str]], bool] | None = None,
-) -> Iterator[dict[str, str]]:
-    for path in paths:
-        try:
-            with path.open(encoding="utf-8-sig", newline="") as stream:
-                for row in csv.DictReader(stream, restval=""):
-                    if predicate is None or predicate(row):
-                        yield row
-        except (OSError, UnicodeError, csv.Error) as exc:
-            raise ExportError(f"cannot read {path}: {exc}") from exc
-
-
-def _row_document_selected(
-    row: dict[str, str],
-    column: str,
-    predicate: CanonicalKeyPredicate,
-) -> bool:
-    document_id = clean(row.get(column))
-    return bool(document_id) and predicate(CanonicalKey(document_id=document_id))
 
 
 def _parse_timestamp(value: object) -> datetime | None:

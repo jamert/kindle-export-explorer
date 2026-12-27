@@ -11,6 +11,7 @@ from kindle_export_explorer.dataset import (
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerGenresSourceRecord,
     CustomerRelationshipIndexSourceRecord,
+    DocumentMetadataSourceRecord,
     OwnershipType,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason, parser_for
@@ -193,3 +194,25 @@ def test_parse_customer_genres_maps_and_normalizes_cells() -> None:
     assert isinstance(record.asin, ASIN)
     assert record.asin == "BOOK000001"
     assert record.genre == "Science & Math"
+
+
+def test_parse_document_metadata_maps_pascal_case_columns() -> None:
+    parse = parser_for(DocumentMetadataSourceRecord)
+    record = parse(
+        {
+            "DocumentId": " DOC-123 ",
+            "Title": " My Document ",
+            "DocumentProvider": " Amazon Cloud Drive ",
+            "Filename": " docs/My Document.pdf ",
+            "EntryCreationDate": " 2024-01-02T09:30:00.505Z ",
+        }
+    )
+    assert isinstance(record, DocumentMetadataSourceRecord)
+    assert record == DocumentMetadataSourceRecord(
+        document_id="DOC-123",
+        title="My Document",
+        document_provider="Amazon Cloud Drive",
+        filename="docs/My Document.pdf",
+        entry_creation_date=datetime(2024, 1, 2, 9, 30, 0, 505000, tzinfo=UTC),
+    )
+    assert not record.is_default()

@@ -725,8 +725,8 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     write_csv(
         tmp_path,
         "Kindle.KindleDocs.DocumentMetadata.csv",
-        ["DocumentId", "Title", "Filename"],
-        [["DOC-123", "Personal Document", "document.pdf"]],
+        ["DocumentId", "Title", "Filename", "EntryCreationDate"],
+        [["DOC-123", "Personal Document", "document.pdf", "2024-01-01T10:00:00Z"]],
     )
     write_csv(
         tmp_path,
@@ -814,8 +814,8 @@ def test_exclude_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     write_csv(
         tmp_path,
         "Kindle.KindleDocs.DocumentMetadata.csv",
-        ["DocumentId", "Title", "Filename"],
-        [["DOC-123", "Personal Document", "document.pdf"]],
+        ["DocumentId", "Title", "Filename", "EntryCreationDate"],
+        [["DOC-123", "Personal Document", "document.pdf", "2024-01-01T10:00:00Z"]],
     )
 
     runner = CliRunner()
@@ -862,15 +862,22 @@ def test_cloud_drive_notice_is_default_content_by_portable_metadata(
     write_csv(
         tmp_path,
         "Kindle.KindleDocs.DocumentMetadata.csv",
-        ["DocumentId", "Title", "DocumentProvider", "Filename"],
+        ["DocumentId", "Title", "DocumentProvider", "Filename", "EntryCreationDate"],
         [
             [
                 "NOTICE-ID",
                 "Notice From Amazon Cloud Drive",
                 "Amazon Cloud Drive",
-                "Notice From Amazon Cloud Drive.docx",
+                "docs/Notice From Amazon Cloud Drive.DOCX",
+                "2024-01-01T10:00:00Z",
             ],
-            ["USER-ID", "My Document", "Amazon Cloud Drive", "my-document.docx"],
+            [
+                "USER-ID",
+                "My Document",
+                "Amazon Cloud Drive",
+                "my-document.docx",
+                "2024-01-02T10:00:00Z",
+            ],
         ],
     )
 
@@ -907,13 +914,18 @@ def test_cli_prints_tsv_and_personal_documents(tmp_path: Path) -> None:
         tmp_path,
         "Kindle.KindleDocs/datasets/Kindle.KindleDocs.DocumentMetadata.csv",
         ["DocumentId", "Title", "EntryCreationDate"],
-        [["DOC1", "My Document", "2020-01-01"]],
+        [
+            ["DOC1", "My Document", "2020-01-01"],
+            ["DOC2", "Missing Date"],
+            ["", "Missing ID", "2020-01-01"],
+        ],
     )
 
     result = CliRunner().invoke(main, [str(tmp_path)])
 
     assert result.exit_code == 0
     rows = list(csv.reader(result.output.splitlines(), dialect="excel-tab"))
+    assert len(rows) == 2
     assert rows[0] == [
         "key",
         "asin",

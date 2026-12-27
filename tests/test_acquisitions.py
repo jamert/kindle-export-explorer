@@ -133,7 +133,11 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         tmp_path,
         "Kindle.KindleDocs.DocumentMetadata.csv",
         ["DocumentId", "EntryCreationDate"],
-        [["DOC", "2022-03-04T05:06:07Z"]],
+        [
+            ["DOC", "2022-03-04T05:06:07Z"],
+            ["MISSING-DATE"],
+            [" ", "2022-03-04T05:06:07Z"],
+        ],
     )
 
     acquisitions = reconstruct_acquisitions(tmp_path)
