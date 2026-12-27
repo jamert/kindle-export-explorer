@@ -384,15 +384,11 @@ def _process_digital_ownership_records(
         except (OSError, UnicodeError, json.JSONDecodeError, AttributeError) as exc:
             raise ExportError(f"cannot read {path}: {exc}") from exc
 
-        resource = cast(dict[str, str], source_dict.get("resource", {}))
-        if not selector.asin(
-            resource.get("ASIN")
-        ):  # NOTE: may filter Personal Documents
+        record = dataset.parse_digital_content_ownership(source_dict)
+        if isinstance(record, Rejected) or not selector.asin(record.resource_asin):
             continue
 
-        record = dataset.parse_digital_content_ownership(source_dict)
-        if not isinstance(record, Rejected):
-            catalog.put_digital_content_ownership_record(record)
+        catalog.put_digital_content_ownership_record(record)
 
 
 def _process_customer_relationship_index_records(

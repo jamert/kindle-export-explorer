@@ -166,6 +166,11 @@ def parse_digital_content_ownership(
     `rights[].consumptions[].startDate` -> possible date when buyer engaged with the content (downloaded)
     """
     resource = cast(dict[str, str], source.get("resource", {}))
+    # Personal documents without an ASIN are reconstructed from DocumentMetadata.
+    asin = resource.get("ASIN")
+    if not asin:
+        return Rejected(RejectionReason.FILTER)
+
     # NOTE: data-based assumption that record always have at least one 'Download' right
     download_rights = [
         right
@@ -189,7 +194,7 @@ def parse_digital_content_ownership(
         content_download_start_date = content_consumptions[0]["startDate"]
 
     return DigitalContentOwnershipSourceRecord(
-        resource_asin=resource["ASIN"],
+        resource_asin=asin,
         resource_type=resource["resourceType"],
         # TODO: ignore records without valid product name
         resource_product_name=resource.get("Product Name", ""),

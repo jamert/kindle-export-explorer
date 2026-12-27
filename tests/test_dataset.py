@@ -321,6 +321,22 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
     assert record.is_sample()
 
 
+def test_digital_ownership_filters_personal_documents_without_asin() -> None:
+    result = parse_digital_content_ownership(
+        {
+            "resource": {"resourceType": "KindlePDoc"},
+            "rights": [
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    "origin": {"originType": "PDocs"},
+                }
+            ],
+        }
+    )
+    assert result == Rejected(RejectionReason.FILTER)
+
+
 def test_digital_ownership_filters_records_without_download_rights() -> None:
     result = parse_digital_content_ownership(
         {
