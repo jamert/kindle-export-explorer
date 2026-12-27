@@ -307,17 +307,27 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
     )
 
 
-def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
+_RESOURCE = {
+    "ASIN": "BOOK000001",
+    "resourceType": "KindleEBook",
+    "Product Name": "Book",
+}
+_DOWNLOAD = {
+    "rightType": "Download",
+    "acquiredDate": "2024-01-01T10:00:00Z",
+    "origin": {"originType": "Purchase"},
+}
+
+
+def test_digital_ownership_preserves_blank_title_without_consumptions() -> None:
     record = parse_digital_content_ownership(
         {
-            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBookSample"},
-            "rights": [
-                {
-                    "rightType": "Download",
-                    "acquiredDate": "2024-01-01T10:00:00Z",
-                    "origin": {"originType": "Sample"},
-                }
-            ],
+            "resource": {
+                **_RESOURCE,
+                "resourceType": "KindleEBookSample",
+                "Product Name": "",
+            },
+            "rights": [{**_DOWNLOAD, "origin": {"originType": "Sample"}}],
         }
     )
     assert isinstance(record, DigitalContentOwnershipSourceRecord)
@@ -344,7 +354,7 @@ def test_digital_ownership_rejects_missing_or_invalid_acquired_date(
 ) -> None:
     result = parse_digital_content_ownership(
         {
-            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "resource": _RESOURCE,
             "rights": [
                 {
                     "rightType": "Download",
@@ -358,13 +368,24 @@ def test_digital_ownership_rejects_missing_or_invalid_acquired_date(
 
 
 @pytest.mark.parametrize(
-    "fields",
-    [{}, {"origin": {}}, {"origin": {"originType": "Unknown"}}],
+    ("fields", "reason"),
+    [
+        ({}, RejectionReason.FILTER),
+        ({"origin": None}, RejectionReason.FILTER),
+        ({"origin": {}}, RejectionReason.FILTER),
+        ({"origin": {"originType": None}}, RejectionReason.FILTER),
+        ({"origin": "Purchase"}, RejectionReason.CONVERSION),
+        ({"origin": {"originType": ""}}, RejectionReason.CONVERSION),
+        ({"origin": {"originType": "Unknown"}}, RejectionReason.CONVERSION),
+    ],
 )
-def test_digital_ownership_rejects_invalid_origin(fields: dict[str, object]) -> None:
+def test_digital_ownership_rejects_missing_or_invalid_origin(
+    fields: dict[str, object],
+    reason: RejectionReason,
+) -> None:
     result = parse_digital_content_ownership(
         {
-            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "resource": _RESOURCE,
             "rights": [
                 {
                     "rightType": "Download",
@@ -374,37 +395,60 @@ def test_digital_ownership_rejects_invalid_origin(fields: dict[str, object]) -> 
             ],
         }
     )
+    assert result == Rejected(reason)
+
+
+@pytest.mark.parametrize("field", list(_RESOURCE))
+def test_digital_ownership_filters_missing_resource_fields(field: str) -> None:
+    resource = {key: value for key, value in _RESOURCE.items() if key != field}
+    for fields in (resource, {**resource, field: None}):
+        result = parse_digital_content_ownership(
+            {"resource": fields, "rights": [_DOWNLOAD]}
+        )
+        assert result == Rejected(RejectionReason.FILTER)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"ASIN": "INVALID"},
+        {"ASIN": ""},
+        {"ASIN": 123},
+        {"resourceType": "Unknown"},
+        {"resourceType": ""},
+        {"Product Name": 123},
+    ],
+)
+def test_digital_ownership_rejects_invalid_resource(fields: dict[str, object]) -> None:
+    result = parse_digital_content_ownership(
+        {"resource": {**_RESOURCE, **fields}, "rights": [_DOWNLOAD]}
+    )
     assert result == Rejected(RejectionReason.CONVERSION)
 
 
 @pytest.mark.parametrize(
-    "resource",
+    ("fields", "reason"),
     [
-        {"ASIN": "INVALID", "resourceType": "KindleEBook"},
-        {"ASIN": "BOOK000001", "resourceType": "Unknown"},
-        {"ASIN": "BOOK000001"},
+        ({"resource": None}, RejectionReason.FILTER),
+        ({"resource": "Book"}, RejectionReason.CONVERSION),
+        ({"rights": None}, RejectionReason.FILTER),
+        ({"rights": "Download"}, RejectionReason.CONVERSION),
+        ({"rights": [123]}, RejectionReason.CONVERSION),
     ],
 )
-def test_digital_ownership_rejects_invalid_resource(resource: dict[str, str]) -> None:
+def test_digital_ownership_rejects_missing_or_invalid_containers(
+    fields: dict[str, object], reason: RejectionReason
+) -> None:
     result = parse_digital_content_ownership(
-        {
-            "resource": resource,
-            "rights": [
-                {
-                    "rightType": "Download",
-                    "acquiredDate": "2024-01-01T10:00:00Z",
-                    "origin": {"originType": "Purchase"},
-                }
-            ],
-        }
+        {"resource": _RESOURCE, "rights": [_DOWNLOAD], **fields}
     )
-    assert result == Rejected(RejectionReason.CONVERSION)
+    assert result == Rejected(reason)
 
 
 def test_digital_ownership_filters_personal_documents_without_asin() -> None:
     result = parse_digital_content_ownership(
         {
-            "resource": {"resourceType": "KindlePDoc"},
+            "resource": {"resourceType": "KindlePDoc", "Product Name": "Document"},
             "rights": [
                 {
                     "rightType": "Download",
@@ -420,7 +464,7 @@ def test_digital_ownership_filters_personal_documents_without_asin() -> None:
 def test_digital_ownership_filters_records_without_download_rights() -> None:
     result = parse_digital_content_ownership(
         {
-            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "resource": _RESOURCE,
             "rights": [{"rightType": "Lending"}],
         }
     )

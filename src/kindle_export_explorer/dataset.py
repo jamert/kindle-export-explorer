@@ -182,38 +182,54 @@ def parse_digital_content_ownership(
     `rights[].consumptions[].resourceItemType -> filter on "Content"; the records is optional
     `rights[].consumptions[].startDate` -> possible date when buyer engaged with the content (downloaded)
     """
-    resource = cast(dict[str, str], source.get("resource", {}))
+    raw_resource = source.get("resource")
+    if raw_resource is None:
+        return Rejected(RejectionReason.FILTER)
+    if not isinstance(raw_resource, dict):
+        return Rejected(RejectionReason.CONVERSION)
+    resource = cast(dict[str, object], raw_resource)
+
     # Personal documents without an ASIN are reconstructed from DocumentMetadata.
     raw_asin = resource.get("ASIN")
-    if not raw_asin:
+    raw_resource_type = resource.get("resourceType")
+    product_name = resource.get("Product Name")
+    if raw_asin is None or raw_resource_type is None or product_name is None:
         return Rejected(RejectionReason.FILTER)
+    if not isinstance(raw_asin, str) or not isinstance(product_name, str):
+        return Rejected(RejectionReason.CONVERSION)
     try:
         asin = ASIN(raw_asin)
-        resource_type = ResourceType(resource.get("resourceType"))
-    except TypeError, ValueError:
+        resource_type = ResourceType(raw_resource_type)
+    except ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
     # NOTE: data-based assumption that record always have at least one 'Download' right
-    download_rights = [
-        right
-        for right in cast(
-            list[dict[str, object]], source.get("rights", [])
-        )  # always non-empty in practice
-        if right.get("rightType") == "Download"
-    ]
-    if not download_rights:
+    rights = source.get("rights")
+    if rights is None:
         return Rejected(RejectionReason.FILTER)
-    download_right = download_rights[0]
+    if not isinstance(rights, list):
+        return Rejected(RejectionReason.CONVERSION)
+    for right in cast(list[object], rights):  # always non-empty in practice
+        if not isinstance(right, dict):
+            return Rejected(RejectionReason.CONVERSION)
+        download_right = cast(dict[str, object], right)
+        if download_right.get("rightType") == "Download":
+            break
+    else:
+        return Rejected(RejectionReason.FILTER)
 
     raw_acquired_date = download_right.get("acquiredDate")
-    if raw_acquired_date is None:
-        return Rejected(RejectionReason.FILTER)
     origin = download_right.get("origin")
+    if raw_acquired_date is None or origin is None:
+        return Rejected(RejectionReason.FILTER)
     if not isinstance(raw_acquired_date, str) or not isinstance(origin, dict):
         return Rejected(RejectionReason.CONVERSION)
+    raw_origin_type = cast(dict[str, object], origin).get("originType")
+    if raw_origin_type is None:
+        return Rejected(RejectionReason.FILTER)
     try:
         acquired_date = datetime.fromisoformat(raw_acquired_date)
-        origin_type = OriginType(cast(dict[str, object], origin).get("originType"))
+        origin_type = OriginType(raw_origin_type)
     except ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
@@ -230,8 +246,7 @@ def parse_digital_content_ownership(
     return DigitalContentOwnershipSourceRecord(
         resource_asin=asin,
         resource_type=resource_type,
-        # TODO: ignore records without valid product name
-        resource_product_name=resource.get("Product Name", ""),
+        resource_product_name=product_name,
         rights_acquired_date=acquired_date,
         rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,

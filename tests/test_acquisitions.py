@@ -40,6 +40,7 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "resource": {
                     "ASIN": "BOOKBOOK12",
                     "resourceType": "KindleEBookSample",
+                    "Product Name": "Ebook",
                 },
                 "rights": [
                     {
@@ -61,7 +62,11 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
     (ownership / "Digital.Content.Ownership.2.json").write_text(
         json.dumps(
             {
-                "resource": {"ASIN": "BOOKBOOK12", "resourceType": "KindleEBook"},
+                "resource": {
+                    "ASIN": "BOOKBOOK12",
+                    "resourceType": "KindleEBook",
+                    "Product Name": "Ebook",
+                },
                 "rights": [
                     {
                         "rightType": "Download",
