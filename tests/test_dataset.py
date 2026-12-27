@@ -15,6 +15,7 @@ from kindle_export_explorer.dataset import (
     DigitalContentOwnershipSourceRecord,
     DocumentMetadataSourceRecord,
     OwnershipType,
+    ResourceType,
     parse_digital_content_ownership,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason, parser_for
@@ -293,9 +294,10 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
     )
     assert isinstance(record, DigitalContentOwnershipSourceRecord)
     assert isinstance(record.resource_asin, ASIN)
+    assert record.resource_type is ResourceType.KINDLE_EBOOK
     assert record == DigitalContentOwnershipSourceRecord(
         resource_asin=ASIN("BOOK000001"),
-        resource_type="KindleEBook",
+        resource_type=ResourceType.KINDLE_EBOOK,
         resource_product_name="Book",
         rights_acquired_date="2024-01-01T10:00:00Z",
         rights_origin_type="Purchase",
@@ -317,16 +319,25 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
         }
     )
     assert isinstance(record, DigitalContentOwnershipSourceRecord)
+    assert record.resource_type is ResourceType.KINDLE_EBOOK_SAMPLE
     assert record.content_download_start_date is None
     assert record.resource_product_name == ""
     assert record.rights_origin_type == ""
     assert record.is_sample()
 
 
-def test_digital_ownership_rejects_invalid_asin() -> None:
+@pytest.mark.parametrize(
+    "resource",
+    [
+        {"ASIN": "INVALID", "resourceType": "KindleEBook"},
+        {"ASIN": "BOOK000001", "resourceType": "Unknown"},
+        {"ASIN": "BOOK000001"},
+    ],
+)
+def test_digital_ownership_rejects_invalid_resource(resource: dict[str, str]) -> None:
     result = parse_digital_content_ownership(
         {
-            "resource": {"ASIN": "INVALID", "resourceType": "KindleEBook"},
+            "resource": resource,
             "rights": [
                 {
                     "rightType": "Download",

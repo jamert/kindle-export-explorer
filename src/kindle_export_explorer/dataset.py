@@ -131,10 +131,16 @@ class CollectionRightsDatastoreSourceRecord:
     series_product_name: str
 
 
+class ResourceType(StrEnum):
+    KINDLE_EBOOK = "KindleEBook"
+    KINDLE_EBOOK_SAMPLE = "KindleEBookSample"
+    KINDLE_PDOC = "KindlePDoc"
+
+
 @dataclass(frozen=True, slots=True)
 class DigitalContentOwnershipSourceRecord:
     resource_asin: ASIN
-    resource_type: str
+    resource_type: ResourceType
     resource_product_name: str
     rights_acquired_date: str  # TODO: timestamp
     rights_origin_type: str
@@ -142,7 +148,7 @@ class DigitalContentOwnershipSourceRecord:
 
     def is_sample(self) -> bool:
         return (
-            self.resource_type == "KindleEBookSample"
+            self.resource_type is ResourceType.KINDLE_EBOOK_SAMPLE
             or self.rights_origin_type == "Sample"
         )
 
@@ -172,6 +178,7 @@ def parse_digital_content_ownership(
         return Rejected(RejectionReason.FILTER)
     try:
         asin = ASIN(raw_asin)
+        resource_type = ResourceType(resource.get("resourceType"))
     except TypeError, ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
@@ -199,7 +206,7 @@ def parse_digital_content_ownership(
 
     return DigitalContentOwnershipSourceRecord(
         resource_asin=asin,
-        resource_type=resource["resourceType"],
+        resource_type=resource_type,
         # TODO: ignore records without valid product name
         resource_product_name=resource.get("Product Name", ""),
         rights_acquired_date=cast(str, download_right["acquiredDate"]),
