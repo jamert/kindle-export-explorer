@@ -228,6 +228,7 @@ def main() -> int:
     ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):
     ...         main()
+    CustomerAuthorNameRelationship: no matching CSV files (skipped)
     CustomerRelationshipIndex: 2 checked / 1 passed / 1 filtered / 0 failed
     0
 
@@ -245,6 +246,7 @@ def main() -> int:
     ...     )
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
     ...         main()
+    CustomerAuthorNameRelationship: no matching CSV files (skipped)
     CustomerRelationshipIndex: 2 checked / 1 passed / 0 filtered / 1 failed
       CustomerRelationshipIndex.csv:2: Rejected: conversion
     1

@@ -12,6 +12,11 @@ from kindle_export_explorer.resolutions import (
     resolution_path,
 )
 
+_OLD_ASIN = "B000000001"
+_NEW_ASIN = "B000000002"
+_SAMPLE_ASIN = "B000000003"
+_DEFAULT_ASIN = "B000000004"
+
 
 def _write_csv(
     root: Path,
@@ -68,18 +73,18 @@ def _write_book(
 
 
 def _make_export(root: Path) -> None:
-    _write_book(root, "OLD", "Older Book", "2024-01-01T00:00:00Z")
-    _write_book(root, "NEW", "Newer Book", "2025-01-01T00:00:00Z")
+    _write_book(root, _OLD_ASIN, "Older Book", "2024-01-01T00:00:00Z")
+    _write_book(root, _NEW_ASIN, "Newer Book", "2025-01-01T00:00:00Z")
     _write_book(
         root,
-        "SAMPLE",
+        _SAMPLE_ASIN,
         "Sample Only",
         "2026-01-01T00:00:00Z",
         sample=True,
     )
     _write_book(
         root,
-        "DEFAULT",
+        _DEFAULT_ASIN,
         "Default Dictionary",
         "2027-01-01T00:00:00Z",
         default=True,
@@ -89,10 +94,10 @@ def _make_export(root: Path) -> None:
         "CustomerAuthorNameRelationship/CustomerAuthorNameRelationship.csv",
         ["ASIN", "Author Name"],
         [
-            ["OLD", "Old Author"],
-            ["NEW", "New Author"],
-            ["SAMPLE", "Sample Author"],
-            ["DEFAULT", "Dictionary Author"],
+            [_OLD_ASIN, "Old Author"],
+            [_NEW_ASIN, "New Author"],
+            [_SAMPLE_ASIN, "Sample Author"],
+            [_DEFAULT_ASIN, "Dictionary Author"],
         ],
     )
     # Overview expects at least one recognized reading dataset.
@@ -141,27 +146,27 @@ def test_resolve_reading_saves_each_answer_skips_existing_and_allows_override(
     assert "Title: Default Dictionary" not in interrupted.output
 
     stored = load_resolutions()
-    assert stored["asin:NEW"].resolution is ReadStatus.YES
-    assert "asin:OLD" not in stored
+    assert stored[f"asin:{_NEW_ASIN}"].resolution is ReadStatus.YES
+    assert f"asin:{_OLD_ASIN}" not in stored
     assert resolution_path() == (
         tmp_path / "config" / "kindle-export-explorer" / "resolution.json"
     )
-    assert stored["asin:NEW"].updated_at.tzinfo is not None
+    assert stored[f"asin:{_NEW_ASIN}"].updated_at.tzinfo is not None
     persisted = json.loads(resolution_path().read_text(encoding="utf-8"))
     assert set(persisted[0]) == {"key", "resolution", "updated_at"}
     assert persisted[0]["updated_at"].endswith("Z")
 
-    # NEW is skipped. An invalid answer is rejected and Enter selects unknown.
+    # The newer book is skipped. Enter selects unknown after an invalid answer.
     remaining = runner.invoke(
         main,
-        ["resolve-reading", "--exclude", "NEW", str(export)],
+        ["resolve-reading", "--exclude", _NEW_ASIN, str(export)],
         input="x\n\n",
     )
     assert remaining.exit_code == 0, remaining.output
     assert "Title: Newer Book" not in remaining.output
     assert "Title: Older Book" in remaining.output
     assert "Response is not recognized" in remaining.output
-    assert load_resolutions()["asin:OLD"].resolution is ReadStatus.UNKNOWN
+    assert load_resolutions()[f"asin:{_OLD_ASIN}"].resolution is ReadStatus.UNKNOWN
 
     complete = runner.invoke(main, ["resolve-reading", str(export)])
     assert complete.exit_code == 0
@@ -175,9 +180,9 @@ def test_resolve_reading_saves_each_answer_skips_existing_and_allows_override(
         [
             "resolve-reading",
             "--include",
-            "NEW",
+            _NEW_ASIN,
             "--exclude",
-            "NEW",
+            _NEW_ASIN,
             str(export),
         ],
     )
@@ -186,7 +191,7 @@ def test_resolve_reading_saves_each_answer_skips_existing_and_allows_override(
 
     explicit_sample = runner.invoke(
         main,
-        ["resolve-reading", "--include", "SAMPLE", str(export)],
+        ["resolve-reading", "--include", _SAMPLE_ASIN, str(export)],
         input="u\n",
     )
     assert explicit_sample.exit_code == 0, explicit_sample.output
@@ -194,7 +199,7 @@ def test_resolve_reading_saves_each_answer_skips_existing_and_allows_override(
 
     explicit_default = runner.invoke(
         main,
-        ["resolve-reading", "--include", "DEFAULT", str(export)],
+        ["resolve-reading", "--include", _DEFAULT_ASIN, str(export)],
         input="u\n",
     )
     assert explicit_default.exit_code == 0, explicit_default.output
@@ -203,20 +208,20 @@ def test_resolve_reading_saves_each_answer_skips_existing_and_allows_override(
     # Explicitly included records are prompted again despite an existing decision.
     overridden = runner.invoke(
         main,
-        ["resolve-reading", "--include", "NEW", str(export)],
+        ["resolve-reading", "--include", _NEW_ASIN, str(export)],
         input="n\n",
     )
     assert overridden.exit_code == 0, overridden.output
     assert "Title: Newer Book" in overridden.output
-    assert load_resolutions()["asin:NEW"].resolution is ReadStatus.NO
+    assert load_resolutions()[f"asin:{_NEW_ASIN}"].resolution is ReadStatus.NO
 
     partial = runner.invoke(
         main,
-        ["resolve-reading", "--include", "asin:OLD", str(export)],
+        ["resolve-reading", "--include", f"asin:{_OLD_ASIN}", str(export)],
         input="P\n",
     )
     assert partial.exit_code == 0, partial.output
-    assert load_resolutions()["asin:OLD"].resolution is ReadStatus.PARTIALLY
+    assert load_resolutions()[f"asin:{_OLD_ASIN}"].resolution is ReadStatus.PARTIALLY
 
 
 def test_overview_includes_manual_read_status(tmp_path: Path) -> None:
@@ -227,21 +232,21 @@ def test_overview_includes_manual_read_status(tmp_path: Path) -> None:
 
     resolved = runner.invoke(
         main,
-        ["resolve-reading", "--include", "NEW", str(export)],
+        ["resolve-reading", "--include", _NEW_ASIN, str(export)],
         input="y\n",
     )
     assert resolved.exit_code == 0, resolved.output
 
     overview = runner.invoke(
         main,
-        ["overview", "--json", "--include", "NEW", str(export)],
+        ["overview", "--json", "--include", _NEW_ASIN, str(export)],
     )
     assert overview.exit_code == 0, overview.output
     assert json.loads(overview.output)["read_status"] == "yes"
 
     unresolved = runner.invoke(
         main,
-        ["overview", "--json", "--include", "OLD", str(export)],
+        ["overview", "--json", "--include", _OLD_ASIN, str(export)],
     )
     assert unresolved.exit_code == 0, unresolved.output
     assert json.loads(unresolved.output)["read_status"] is None

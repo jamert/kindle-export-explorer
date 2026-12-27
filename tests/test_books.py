@@ -272,7 +272,11 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         ["ASIN", "Author Name"],
         [
             ["BOTHBOTH12", "Writer, Primary"],
+            [" BOTHBOTH12 ", " Writer, Second "],
             ["BOTHBOTH12", "Writer, Second"],
+            ["BOTHBOTH12", "NOT AVAILABLE"],
+            ["BOTHBOTH12"],
+            ["UNOWNED001", "Unowned Author"],
         ],
     )
     write_csv(

@@ -5,8 +5,10 @@ import pytest
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     ASIN,
+    CustomerAuthorNameRelationshipSourceRecord,
     CustomerRelationshipIndexSourceRecord,
     OwnershipType,
+    parse_author_name_relationship,
     parse_cri,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
@@ -115,4 +117,33 @@ def test_parse_cri_filters_unavailable_required_values(column: str) -> None:
 @pytest.mark.parametrize("value", ["", "Not Applicable"])
 def test_parse_cri_rejects_unrecognized_position_marker(value: str) -> None:
     result = parse_cri({**_ITEM, "Position In Collection": value})
+    assert result == Rejected(RejectionReason.CONVERSION)
+
+
+def test_parse_author_name_relationship_maps_and_normalizes_cells() -> None:
+    record = parse_author_name_relationship(
+        {
+            "ASIN": " 0151003696 ",
+            "Author Name": " Jullien, François ",
+            "Product Name": "Unused title",
+        }
+    )
+    assert isinstance(record, CustomerAuthorNameRelationshipSourceRecord)
+    assert isinstance(record.asin, ASIN)
+    assert record.asin == "0151003696"
+    assert record.author_name == "Jullien, François"
+
+
+@pytest.mark.parametrize(
+    "value", ["", " ", "NOT AVAILABLE", "Not Applicable", "Null", "none"]
+)
+def test_parse_author_name_relationship_filters_missing_names(value: str) -> None:
+    result = parse_author_name_relationship(
+        {"ASIN": "B123456789", "Author Name": value}
+    )
+    assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_parse_author_name_relationship_rejects_invalid_book_asin() -> None:
+    result = parse_author_name_relationship({"ASIN": "WRONG", "Author Name": "Writer"})
     assert result == Rejected(RejectionReason.CONVERSION)

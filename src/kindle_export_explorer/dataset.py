@@ -52,3 +52,25 @@ class CustomerRelationshipIndexSourceRecord:
 
 
 parse_cri = parser_for(CustomerRelationshipIndexSourceRecord)
+
+
+@source_record(
+    filename_pattern="CustomerAuthorNameRelationship",
+    column_naming=ColumnNaming.CAPITALIZED,
+    missing="",
+)
+class CustomerAuthorNameRelationshipSourceRecord:
+    @staticmethod
+    def __prefilter__(row: Mapping[str, str]) -> bool:
+        return row.get("Author Name", "").casefold() not in (
+            "not available",
+            "not applicable",
+            "null",
+            "none",
+        )
+
+    asin: ASIN = field(metadata=col("ASIN"))
+    author_name: str
+
+
+parse_author_name_relationship = parser_for(CustomerAuthorNameRelationshipSourceRecord)
