@@ -372,7 +372,7 @@ def _raise_if_book_files_missing(files: ExportFiles) -> None:
     required_files = (
         files.named("Digital.Content.Ownership", ".json"),
         files.source(CustomerRelationshipIndexSourceRecord),
-        files.named("BookRelation.csv"),
+        files.source(dataset.BookRelationSourceRecord),
         files.named("DocumentMetadata"),
         files.named("CollectionRightsDatastore"),
     )
@@ -496,13 +496,14 @@ def _process_book_relation_records(
 ) -> None:
     for _, row in _csv_rows(
         files.root,
-        files.named("BookRelation.csv"),
-        lambda row: catalog.has_records_for_asin(row.get("ASIN")),
+        files.source(dataset.BookRelationSourceRecord),
     ):
-        if not clean(row.get("Product Name")):
+        record = dataset.parse_book_relation(row)
+        if isinstance(record, Rejected):
             continue
-        for record in catalog.records_for_asin(row.get("ASIN")):
-            record.metadata.set_title(row.get("Product Name"), 35)
+
+        for book in catalog.records_for_asin(record.asin):
+            book.metadata.set_title(record.product_name, 35)
 
 
 def _process_document_metadata_records(

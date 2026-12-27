@@ -87,3 +87,16 @@ class CustomerAuthorIdRelationshipSourceRecord:
 
 
 parse_author_id_relationship = parser_for(CustomerAuthorIdRelationshipSourceRecord)
+
+
+@source_record(
+    filename_pattern="BookRelation",
+    column_naming=ColumnNaming.CAPITALIZED,
+    missing={"", "Not Available"},
+)
+class BookRelationSourceRecord:
+    asin: ASIN = field(metadata=col("ASIN"))
+    product_name: str
+
+
+parse_book_relation = parser_for(BookRelationSourceRecord)

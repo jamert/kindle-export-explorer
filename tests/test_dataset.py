@@ -6,12 +6,14 @@ from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     ASIN,
     AuthorASIN,
+    BookRelationSourceRecord,
     CustomerAuthorIdRelationshipSourceRecord,
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerRelationshipIndexSourceRecord,
     OwnershipType,
     parse_author_id_relationship,
     parse_author_name_relationship,
+    parse_book_relation,
     parse_cri,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
@@ -174,3 +176,23 @@ def test_parse_author_id_relationship_rejects_bad_author_ids(
         {"ASIN": "BOOK000001", "Author ID": author_id}
     )
     assert result == Rejected(reason)
+
+
+def test_parse_book_relation_uses_only_asin_and_product_name() -> None:
+    record = parse_book_relation(
+        {
+            "ASIN": " BOOK000001 ",
+            "Product Name": " A Book ",
+            "Creation Date": "ignored",
+        }
+    )
+    assert isinstance(record, BookRelationSourceRecord)
+    assert isinstance(record.asin, ASIN)
+    assert record.asin == "BOOK000001"
+    assert record.product_name == "A Book"
+
+
+@pytest.mark.parametrize("title", ["", " Not Available "])
+def test_parse_book_relation_filters_missing_titles(title: str) -> None:
+    result = parse_book_relation({"ASIN": "BOOK000001", "Product Name": title})
+    assert result == Rejected(RejectionReason.FILTER)

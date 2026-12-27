@@ -570,15 +570,17 @@ def test_format_filters_kindle_and_print_from_provenance_not_asin(
     assert "Numeric Kindle Book" not in result.output
 
 
-def test_activity_and_content_update_tables_are_ignored(tmp_path: Path) -> None:
+def test_book_relation_enriches_books_but_unrelated_tables_are_ignored(
+    tmp_path: Path,
+) -> None:
     ownership = tmp_path / "Digital.Content.Ownership"
     ownership.mkdir()
     (ownership / "Digital.Content.Ownership.1.json").write_text(
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "BOOK",
-                    "Product Name": "Real Book",
+                    "ASIN": "BOOK000001",
+                    "Product Name": "Ownership Title",
                     "resourceType": "KindleEBook",
                 },
                 "rights": [
@@ -591,6 +593,16 @@ def test_activity_and_content_update_tables_are_ignored(tmp_path: Path) -> None:
             }
         ),
         encoding="utf-8",
+    )
+    write_csv(
+        tmp_path,
+        "Digital.SeriesContent.Relation.2/BookRelation.csv",
+        ["ASIN", "Product Name", "Creation Date"],
+        [
+            ["BOOK000001", "Real Book", "2025-01-01T00:00:00Z"],
+            ["BOOK000001", "Not Available", "2025-01-01T00:00:00Z"],
+            ["UNOWNED001", "Unowned Book", "2025-01-01T00:00:00Z"],
+        ],
     )
     write_csv(
         tmp_path,
@@ -614,7 +626,9 @@ def test_activity_and_content_update_tables_are_ignored(tmp_path: Path) -> None:
     result = CliRunner().invoke(main, ["--extra", str(tmp_path)])
     assert result.exit_code == 0
     rows = list(csv.DictReader(result.output.splitlines(), dialect="excel-tab"))
-    assert [row["key"] for row in rows] == ["asin:BOOK"]
+    assert [(row["key"], row["title"]) for row in rows] == [
+        ("asin:BOOK000001", "Real Book")
+    ]
     assert "ACTIVITY" not in result.output
     assert "UPDATE" not in result.output
     assert "COMPLETED" not in result.output
