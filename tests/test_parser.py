@@ -11,6 +11,7 @@ from kindle_export_explorer.parser import (
     RejectionReason,
     col,
     filename_pattern_for,
+    is_source_record,
     parser_for,
     source_record,
 )
@@ -21,6 +22,11 @@ class ExampleRecord:
     book_title: str
     identifier: str = field(metadata=col("ID"))
     notes: str | None = field(metadata=col(missing="unknown"))
+
+
+def test_parser_for_reuses_the_parser_attached_by_source_record() -> None:
+    assert is_source_record(ExampleRecord)
+    assert parser_for(ExampleRecord) is parser_for(ExampleRecord)
 
 
 def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
@@ -117,29 +123,31 @@ def test_undecorated_classes_are_not_source_records() -> None:
     class Book:
         title: str
 
-    for cls in (str, Book):
+    class DerivedRecord(ExampleRecord):
+        pass
+
+    for cls in (str, Book, DerivedRecord):
+        assert not is_source_record(cls)
         with pytest.raises(TypeError, match="@source_record"):
             parser_for(cls)
         with pytest.raises(TypeError, match="@source_record"):
             filename_pattern_for(cls)
 
 
-def test_parser_for_rejects_unsupported_types_at_construction() -> None:
-    @source_record(filename_pattern="Books")
+def test_source_record_rejects_unsupported_types_at_decoration() -> None:
     class Book:
         price: float
 
     with pytest.raises(TypeError, match=r"Book\.price: unsupported field type .*float"):
-        parser_for(Book)
+        source_record(filename_pattern="Books")(Book)
 
 
-def test_parser_for_rejects_ambiguous_unions() -> None:
-    @source_record(filename_pattern="Books")
+def test_source_record_rejects_ambiguous_unions() -> None:
     class Book:
         pages: str | int | None
 
     with pytest.raises(TypeError, match=r"Book\.pages: unsupported field type"):
-        parser_for(Book)
+        source_record(filename_pattern="Books")(Book)
 
 
 def test_missing_required_fields_filter_the_row() -> None:

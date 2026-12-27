@@ -16,7 +16,7 @@ from zipfile import Path as ZipPath
 from zipfile import ZipFile, is_zipfile
 
 from . import dataset
-from .parser import Rejected, filename_pattern_for
+from .parser import Rejected, filename_pattern_for, parser_for
 
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
@@ -476,14 +476,7 @@ def _process_customer_relationship_index_records(
     selector: BooksSelector,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.source(CustomerRelationshipIndexSourceRecord),
-    ):
-        record = dataset.parse_cri(row)
-        if isinstance(record, Rejected):
-            continue
-
+    for record in files.records(CustomerRelationshipIndexSourceRecord):
         if not selector.asin(record.asin):
             continue
 
@@ -494,14 +487,7 @@ def _process_book_relation_records(
     files: ExportFiles,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.source(dataset.BookRelationSourceRecord),
-    ):
-        record = dataset.parse_book_relation(row)
-        if isinstance(record, Rejected):
-            continue
-
+    for record in files.records(dataset.BookRelationSourceRecord):
         for book in catalog.records_for_asin(record.asin):
             book.metadata.set_title(record.product_name, 35)
 
@@ -553,14 +539,7 @@ def _process_customer_author_name_relationship_records(
     files: ExportFiles,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.source(dataset.CustomerAuthorNameRelationshipSourceRecord),
-    ):
-        record = dataset.parse_author_name_relationship(row)
-        if isinstance(record, Rejected):
-            continue
-
+    for record in files.records(dataset.CustomerAuthorNameRelationshipSourceRecord):
         for book in catalog.records_for_asin(record.asin):
             if record.author_name not in book.metadata.authors:
                 book.metadata.authors.append(record.author_name)
@@ -570,14 +549,7 @@ def _process_customer_author_id_relationship_records(
     files: ExportFiles,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.source(dataset.CustomerAuthorIdRelationshipSourceRecord),
-    ):
-        record = dataset.parse_author_id_relationship(row)
-        if isinstance(record, Rejected):
-            continue
-
+    for record in files.records(dataset.CustomerAuthorIdRelationshipSourceRecord):
         for book in catalog.records_for_asin(record.asin):
             if record.author_asin not in book.metadata.author_asins:
                 book.metadata.author_asins.append(record.author_asin)
@@ -587,14 +559,7 @@ def _process_customer_genres_records(
     files: ExportFiles,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.source(dataset.CustomerGenresSourceRecord),
-    ):
-        record = dataset.parse_customer_genres(row)
-        if isinstance(record, Rejected):
-            continue
-
+    for record in files.records(dataset.CustomerGenresSourceRecord):
         for book in catalog.records_for_asin(record.asin):
             book.metadata.genres.add(record.genre)
 
@@ -1212,6 +1177,14 @@ class ExportFiles:
     def source(self, record_type: type) -> list[ExportPath]:
         """Find the CSV files for a source record type."""
         return self.named(filename_pattern_for(record_type))
+
+    def records[T](self, record_type: type[T]) -> Iterator[T]:
+        """Yield accepted records from all matching CSV files, skipping rejected rows."""
+        parse = parser_for(record_type)
+        for _, row in _csv_rows(self.root, self.source(record_type)):
+            record = parse(row)
+            if not isinstance(record, Rejected):
+                yield record
 
     def named(self, fragment: str, suffix: str = ".csv") -> list[ExportPath]:
         needle = fragment.casefold()

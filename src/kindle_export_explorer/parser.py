@@ -17,12 +17,14 @@ __all__ = [
     "RejectionReason",
     "col",
     "filename_pattern_for",
+    "is_source_record",
     "parser_for",
     "source_record",
 ]
 
 type Cell = str | int | datetime | None
 type Converter = Callable[[str], Cell]
+type RecordParser[T] = Callable[[Mapping[str, str]], T | Rejected]
 
 CONVERTERS: dict[object, Converter] = {int: int, datetime: datetime.fromisoformat}
 
@@ -33,10 +35,9 @@ class ColumnNaming(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class _SourceRecordMetadata:
+class SourceRecordMetadata:
     filename_pattern: str
-    column_naming: ColumnNaming
-    missing: frozenset[str]
+    parser: RecordParser[object]
 
 
 METADATA_ATTR = "_source_record_metadata"
@@ -54,21 +55,23 @@ def source_record[T](
     Headers default to field names. ColumnNaming.CAPITALIZED maps book_title
     to "Book Title". An explicit col("...") header overrides either convention.
     No missing markers are implicit. Include "" in missing to treat blanks as missing.
+    The parser is built once, when the record is decorated.
     """
     if type(filename_pattern) is not str or not filename_pattern.strip():
         raise TypeError("filename_pattern must be a non-empty string")
     if type(column_naming) is not ColumnNaming:
         raise TypeError("column_naming must be a ColumnNaming")
 
-    metadata = _SourceRecordMetadata(
-        filename_pattern, column_naming, _make_string_set(missing)
-    )
+    missing_markers = _make_string_set(missing)
 
     def decorate(cls: type[T]) -> type[T]:
         record_type = dataclass(frozen=True, slots=True)(cls)
         if METADATA_ATTR in vars(record_type):
             raise TypeError(f"{METADATA_ATTR} is reserved by @source_record")
-        setattr(record_type, METADATA_ATTR, metadata)
+        parser = _build_parser(record_type, column_naming, missing_markers)
+        setattr(
+            record_type, METADATA_ATTR, SourceRecordMetadata(filename_pattern, parser)
+        )
         return record_type
 
     return decorate
@@ -96,9 +99,20 @@ def filename_pattern_for(record_type: type) -> str:
     return _metadata_for(record_type).filename_pattern
 
 
-def _metadata_for(record_type: type) -> _SourceRecordMetadata:
-    metadata = vars(record_type).get(METADATA_ATTR)
-    if not isinstance(metadata, _SourceRecordMetadata):
+def parser_for[T](record_type: type[T]) -> RecordParser[T]:
+    """Return the parser built by @source_record for this record type."""
+    # The decorator stores a parser built for exactly this class.
+    return cast("RecordParser[T]", _metadata_for(record_type).parser)
+
+
+def is_source_record(record_type: type) -> bool:
+    """Return whether the class itself was decorated with @source_record."""
+    return isinstance(vars(record_type).get(METADATA_ATTR), SourceRecordMetadata)
+
+
+def _metadata_for(record_type: type) -> SourceRecordMetadata:
+    metadata: object = vars(record_type).get(METADATA_ATTR)
+    if not isinstance(metadata, SourceRecordMetadata):
         raise TypeError(f"{record_type.__name__} must be decorated with @source_record")
     return metadata
 
@@ -129,8 +143,12 @@ class Rejected:
     reason: RejectionReason
 
 
-def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
-    """Build a parser for a CSV-based source record (decorated with @source_record).
+def _build_parser[T](
+    record_type: type[T],
+    column_naming: ColumnNaming,
+    missing_markers: frozenset[str],
+) -> RecordParser[T]:
+    """Build a parser for a CSV-based source record.
 
     The optional __prefilter__(row) sees all columns with whitespace stripped
     from their values before missing markers or type conversions are applied.
@@ -142,8 +160,6 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     An explicit col(missing=...) replaces the dataset markers for that field.
     Missing values become None for optional fields and filter the row otherwise.
     """
-    # dataset-level directives
-    metadata = _metadata_for(record_type)
     assert is_dataclass(record_type)  # guaranteed by @source_record
     prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
         record_type, "__prefilter__", None
@@ -180,13 +196,13 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         override: str | None = field.metadata.get("column")
         if override is not None:
             header = override
-        elif metadata.column_naming is ColumnNaming.CAPITALIZED:
+        elif column_naming is ColumnNaming.CAPITALIZED:
             header = " ".join(map(str.capitalize, field.name.split("_")))
         else:
             header = field.name
 
         # an explicit empty missing set on field level disables dataset-level missing values
-        missing: frozenset[str] = field.metadata.get("missing", metadata.missing)
+        missing: frozenset[str] = field.metadata.get("missing", missing_markers)
         columns[field.name] = Column(header, optional, missing)
 
     def parse(row: Mapping[str, str]) -> T | Rejected:
@@ -220,7 +236,4 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
 
         return record_type(**kwargs)
 
-    # Keep generated parsers discoverable by scripts/verify_dataset_parsers.py.
-    parse.__module__ = record_type.__module__
-    parse.__annotations__["return"] = record_type | Rejected
     return parse

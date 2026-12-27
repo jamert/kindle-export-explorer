@@ -9,7 +9,7 @@ from datetime import datetime
 from enum import StrEnum
 from typing import Self
 
-from .parser import ColumnNaming, col, parser_for, source_record
+from .parser import ColumnNaming, col, source_record
 
 
 class ASIN(str):
@@ -55,9 +55,6 @@ class CustomerRelationshipIndexSourceRecord:
         return self.ownership_type is OwnershipType.SAMPLE_OWNER
 
 
-parse_cri = parser_for(CustomerRelationshipIndexSourceRecord)
-
-
 @source_record(
     filename_pattern="CustomerAuthorNameRelationship",
     column_naming=ColumnNaming.CAPITALIZED,
@@ -67,16 +64,10 @@ class CustomerAuthorNameRelationshipSourceRecord:
     author_name: str
 
 
-parse_author_name_relationship = parser_for(CustomerAuthorNameRelationshipSourceRecord)
-
-
 @source_record(filename_pattern="CustomerAuthorIdRelationship")
 class CustomerAuthorIdRelationshipSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     author_asin: AuthorASIN = field(metadata=col("Author ID"))
-
-
-parse_author_id_relationship = parser_for(CustomerAuthorIdRelationshipSourceRecord)
 
 
 @source_record(
@@ -89,9 +80,6 @@ class BookRelationSourceRecord:
     product_name: str
 
 
-parse_book_relation = parser_for(BookRelationSourceRecord)
-
-
 @source_record(
     filename_pattern="CustomerGenres",
     column_naming=ColumnNaming.CAPITALIZED,
@@ -99,6 +87,3 @@ parse_book_relation = parser_for(BookRelationSourceRecord)
 class CustomerGenresSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     genre: str
-
-
-parse_customer_genres = parser_for(CustomerGenresSourceRecord)

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Verify parsed records in the CSV datasets under KINDLE_EXPORT_PATH.
 
-Discovery pairs local ``parse_*`` functions returning ``T | Rejected`` with CSV files
-whose names contain the record type's ``filename_pattern`` (case-insensitive).
+Discovery finds classes decorated with ``@source_record`` in the dataset module
+and matches CSV filenames against each record's ``filename_pattern``.
 """
 
 import csv
@@ -11,9 +11,7 @@ import sys
 from collections.abc import Callable, Iterator, Mapping
 from dataclasses import fields, is_dataclass
 from functools import singledispatch
-from inspect import isfunction
 from pathlib import Path
-from typing import get_args, get_type_hints
 
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles, ExportPath
@@ -21,13 +19,13 @@ from kindle_export_explorer.parser import (
     Rejected,
     RejectionReason,
     filename_pattern_for,
+    is_source_record,
+    parser_for,
 )
 from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
 type Row = Mapping[str, str]
 type SourceRecordParser = Callable[[Row], object]
-
-PARSER_PREFIX = "parse_"
 
 # Whole-cell placeholders observed in the Kindle CSV export, plus N/A from
 # the parser fixtures. Keep status values such as "Not Interested" distinct.
@@ -56,47 +54,50 @@ NA_MARKERS = frozenset(
 )
 
 
-def declared_parsers() -> Iterator[tuple[type, SourceRecordParser]]:
-    r"""Yield source record types and their corresponding parser functions.
+def declared_records() -> Iterator[type[object]]:
+    r"""Yield the source record classes declared in the dataset module.
 
     File matching uses the declared pattern across shards, not the class name:
 
     >>> from tempfile import TemporaryDirectory
     >>> from types import ModuleType
     >>> from unittest.mock import patch
-    >>> from kindle_export_explorer.parser import parser_for, source_record
+    >>> from kindle_export_explorer.parser import source_record
     >>> @source_record(filename_pattern="reading-sessions")
     ... class Session:
     ...     pages: int
-    >>> synthetic = ModuleType("synthetic_dataset")
-    >>> parse = parser_for(Session)
-    >>> parse.__module__ = synthetic.__name__
-    >>> synthetic.parse_session = parse
+    >>> @source_record(filename_pattern="unrelated")
+    ... class Imported:
+    ...     __module__ = "other_dataset"
+    ...     pages: int
+    >>> synthetic = ModuleType(__name__)
+    >>> synthetic.Session = synthetic.SessionAlias = Session
+    >>> synthetic.Imported = Imported
+    >>> synthetic.TemporaryDirectory = TemporaryDirectory
     >>> with patch(f"{__name__}.dataset", synthetic):
-    ...     parsers = dict(declared_parsers())
-    >>> parsers == {Session: parse}
+    ...     record_types = list(declared_records())
+    >>> record_types == [Session]
     True
     >>> with TemporaryDirectory() as tmp:
     ...     root = Path(tmp)
     ...     for name in ("Kindle.Reading-Sessions.1.csv", "reading-sessions.2.csv"):
     ...         _ = (root / name).write_text("pages\n42\n")
     ...     _ = (root / "Session.csv").write_text("pages\ninvalid\n")
-    ...     verify_dataset(ExportFiles(root), Session, parsers[Session])
+    ...     verify_dataset(ExportFiles(root), Session, parser_for(Session))
     reading-sessions: 2 checked / 2 passed / 0 filtered / 0 failed
     True
     """
+    seen: set[type] = set()
     for name in dir(dataset):
-        if not name.startswith(PARSER_PREFIX):
-            continue
-        parse: object = getattr(dataset, name)
-        if not isfunction(parse) or parse.__module__ != dataset.__name__:
-            continue
-        result_type = get_type_hints(parse).get("return")
-        for record_type in get_args(result_type):
-            if not isinstance(record_type, type) or not is_dataclass(record_type):
-                continue
-            if result_type == record_type | Rejected:
-                yield record_type, parse
+        record_type: object = getattr(dataset, name)
+        if (
+            isinstance(record_type, type)
+            and record_type.__module__ == dataset.__name__
+            and is_source_record(record_type)
+            and record_type not in seen
+        ):
+            seen.add(record_type)
+            yield record_type
 
 
 @singledispatch
@@ -205,7 +206,7 @@ def main() -> int:
 
     With no export configured, verification is skipped:
 
-    >>> from kindle_export_explorer.parser import parser_for, source_record
+    >>> from kindle_export_explorer.parser import source_record
     >>> from tempfile import TemporaryDirectory
     >>> from types import ModuleType
     >>> from unittest.mock import patch
@@ -222,19 +223,15 @@ def main() -> int:
     >>> @source_record(filename_pattern="Inventory", missing="Not Available")
     ... class InventoryRow:
     ...     units: int
-    >>> synthetic = ModuleType("synthetic_dataset")
-    >>> parse = parser_for(InventoryRow)
-    >>> parse.__module__ = synthetic.__name__
-    >>> synthetic.parse_inventory = parse
+    >>> synthetic = ModuleType(__name__)
+    >>> synthetic.InventoryRow = InventoryRow
 
-    A ZIP export is checked in record class name order, not filename or parser
-    name order. Unrelated CSVs are ignored:
+    A ZIP export is checked in record class name order, not filename order.
+    Unrelated CSVs are ignored:
 
     >>> @source_record(filename_pattern="Aisle")
     ... class WarehouseRow:
     ...     shelves: int
-    >>> parse_aisle = parser_for(WarehouseRow)
-    >>> parse_aisle.__module__ = synthetic.__name__
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp) / "export.zip"
     ...     with ZipFile(path, "w") as archive:
@@ -246,7 +243,7 @@ def main() -> int:
     ...     with (
     ...         patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}),
     ...         patch(f"{__name__}.dataset", synthetic),
-    ...         patch.object(synthetic, "parse_aisle", parse_aisle, create=True),
+    ...         patch.object(synthetic, "WarehouseRow", WarehouseRow, create=True),
     ...     ):
     ...         main()
     Inventory: 2 checked / 1 passed / 1 filtered / 0 failed
@@ -276,8 +273,8 @@ def main() -> int:
 
     >>> @source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
-    ...     left: object
-    ...     right: object
+    ...     left: str | None
+    ...     right: str | None
     >>> def parse_probe(row: Row) -> ProbeSourceRecord | Rejected:
     ...     if row.get("left") == "broken":
     ...         raise ValueError("bad row")
@@ -307,9 +304,9 @@ def main() -> int:
     try:
         files = ExportFiles(Path(export_path))
         passed = True
-        parsers = sorted(declared_parsers(), key=lambda entry: entry[0].__name__)
-        for record_type, parse in parsers:
-            if not verify_dataset(files, record_type, parse):
+        record_types = sorted(declared_records(), key=lambda record: record.__name__)
+        for record_type in record_types:
+            if not verify_dataset(files, record_type, parser_for(record_type)):
                 passed = False
     except (ExportError, OSError, UnicodeError, csv.Error) as exc:
         print(f"Cannot verify export: {exc}", file=sys.stderr)
