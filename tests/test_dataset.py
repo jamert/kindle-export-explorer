@@ -303,7 +303,7 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
         resource_product_name="Book",
         rights_acquired_date=datetime(2024, 1, 1, 10, 0, 0, 123000, tzinfo=UTC),
         rights_origin_type=OriginType.PURCHASE,
-        content_download_start_date="2024-01-02T10:00:00Z",
+        content_download_start_date=datetime(2024, 1, 2, 10, tzinfo=UTC),
     )
 
 
@@ -336,6 +336,43 @@ def test_digital_ownership_preserves_blank_title_without_consumptions() -> None:
     assert record.resource_product_name == ""
     assert record.rights_origin_type is OriginType.SAMPLE
     assert record.is_sample()
+
+
+@pytest.mark.parametrize(
+    "consumptions",
+    [
+        None,
+        [],
+        [{"resourceItemType": "Cover", "startDate": "2024-01-01T10:00:00Z"}],
+        [{"resourceItemType": "Content", "startDate": None}],
+        [
+            {"resourceItemType": "Content"},
+            {"resourceItemType": "Content", "startDate": "2024-01-02T10:00:00Z"},
+        ],
+    ],
+)
+def test_digital_ownership_allows_missing_download_start_date(
+    consumptions: object,
+) -> None:
+    record = parse_digital_content_ownership(
+        {"resource": _RESOURCE, "rights": [{**_DOWNLOAD, "consumptions": consumptions}]}
+    )
+    assert isinstance(record, DigitalContentOwnershipSourceRecord)
+    assert record.content_download_start_date is None
+
+
+@pytest.mark.parametrize("start_date", ["", "invalid", 123])
+def test_digital_ownership_rejects_invalid_download_start_date(
+    start_date: object,
+) -> None:
+    consumption = {"resourceItemType": "Content", "startDate": start_date}
+    result = parse_digital_content_ownership(
+        {
+            "resource": _RESOURCE,
+            "rights": [{**_DOWNLOAD, "consumptions": [consumption]}],
+        }
+    )
+    assert result == Rejected(RejectionReason.CONVERSION)
 
 
 @pytest.mark.parametrize(
@@ -434,6 +471,11 @@ def test_digital_ownership_rejects_invalid_resource(fields: dict[str, object]) -
         ({"rights": None}, RejectionReason.FILTER),
         ({"rights": "Download"}, RejectionReason.CONVERSION),
         ({"rights": [123]}, RejectionReason.CONVERSION),
+        ({"rights": [{**_DOWNLOAD, "consumptions": {}}]}, RejectionReason.CONVERSION),
+        (
+            {"rights": [{**_DOWNLOAD, "consumptions": [123]}]},
+            RejectionReason.CONVERSION,
+        ),
     ],
 )
 def test_digital_ownership_rejects_missing_or_invalid_containers(

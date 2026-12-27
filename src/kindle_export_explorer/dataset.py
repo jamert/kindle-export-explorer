@@ -152,7 +152,7 @@ class DigitalContentOwnershipSourceRecord:
     resource_product_name: str
     rights_acquired_date: datetime
     rights_origin_type: OriginType
-    content_download_start_date: str | None  # TODO: timestamp
+    content_download_start_date: datetime | None
 
     def is_sample(self) -> bool:
         return (
@@ -233,15 +233,11 @@ def parse_digital_content_ownership(
     except ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
-    content_download_start_date: str | None = None
-    if content_consumptions := [
-        consumption
-        for consumption in cast(
-            list[dict[str, str]], download_right.get("consumptions", {})
-        )
-        if consumption["resourceItemType"] == "Content"
-    ]:
-        content_download_start_date = content_consumptions[0]["startDate"]
+    content_download_start_date = _parse_content_download_start_date(
+        download_right.get("consumptions")
+    )
+    if isinstance(content_download_start_date, Rejected):
+        return content_download_start_date
 
     return DigitalContentOwnershipSourceRecord(
         resource_asin=asin,
@@ -251,3 +247,29 @@ def parse_digital_content_ownership(
         rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,
     )
+
+
+def _parse_content_download_start_date(
+    consumptions: object,
+) -> datetime | None | Rejected:
+    """Read the first Content consumption, even if it has no start date."""
+    if consumptions is None:
+        return None
+    if not isinstance(consumptions, list):
+        return Rejected(RejectionReason.CONVERSION)
+    for item in cast(list[object], consumptions):
+        if not isinstance(item, dict):
+            return Rejected(RejectionReason.CONVERSION)
+        consumption = cast(dict[str, object], item)
+        if consumption.get("resourceItemType") != "Content":
+            continue
+        start_date = consumption.get("startDate")
+        if start_date is None:
+            return None
+        if not isinstance(start_date, str):
+            return Rejected(RejectionReason.CONVERSION)
+        try:
+            return datetime.fromisoformat(start_date)
+        except ValueError:
+            return Rejected(RejectionReason.CONVERSION)
+    return None
