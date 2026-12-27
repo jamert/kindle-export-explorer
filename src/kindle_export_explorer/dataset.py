@@ -150,7 +150,7 @@ class DigitalContentOwnershipSourceRecord:
     resource_asin: ASIN
     resource_type: ResourceType
     resource_product_name: str
-    rights_acquired_date: str  # TODO: timestamp
+    rights_acquired_date: datetime
     rights_origin_type: OriginType
     content_download_start_date: str | None  # TODO: timestamp
 
@@ -205,10 +205,14 @@ def parse_digital_content_ownership(
         return Rejected(RejectionReason.FILTER)
     download_right = download_rights[0]
 
+    raw_acquired_date = download_right.get("acquiredDate")
+    if raw_acquired_date is None:
+        return Rejected(RejectionReason.FILTER)
     origin = download_right.get("origin")
-    if not isinstance(origin, dict):
+    if not isinstance(raw_acquired_date, str) or not isinstance(origin, dict):
         return Rejected(RejectionReason.CONVERSION)
     try:
+        acquired_date = datetime.fromisoformat(raw_acquired_date)
         origin_type = OriginType(cast(dict[str, object], origin).get("originType"))
     except ValueError:
         return Rejected(RejectionReason.CONVERSION)
@@ -228,7 +232,7 @@ def parse_digital_content_ownership(
         resource_type=resource_type,
         # TODO: ignore records without valid product name
         resource_product_name=resource.get("Product Name", ""),
-        rights_acquired_date=cast(str, download_right["acquiredDate"]),
+        rights_acquired_date=acquired_date,
         rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,
     )

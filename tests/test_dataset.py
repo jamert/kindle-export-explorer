@@ -271,7 +271,7 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
                 {"rightType": "Lending"},
                 {
                     "rightType": "Download",
-                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    "acquiredDate": "2024-01-01T10:00:00.123Z",
                     "origin": {"originType": "Purchase"},
                     "consumptions": [
                         {"resourceItemType": "Cover"},
@@ -301,7 +301,7 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
         resource_asin=ASIN("BOOK000001"),
         resource_type=ResourceType.KINDLE_EBOOK,
         resource_product_name="Book",
-        rights_acquired_date="2024-01-01T10:00:00Z",
+        rights_acquired_date=datetime(2024, 1, 1, 10, 0, 0, 123000, tzinfo=UTC),
         rights_origin_type=OriginType.PURCHASE,
         content_download_start_date="2024-01-02T10:00:00Z",
     )
@@ -326,6 +326,35 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
     assert record.resource_product_name == ""
     assert record.rights_origin_type is OriginType.SAMPLE
     assert record.is_sample()
+
+
+@pytest.mark.parametrize(
+    ("fields", "reason"),
+    [
+        ({}, RejectionReason.FILTER),
+        ({"acquiredDate": None}, RejectionReason.FILTER),
+        ({"acquiredDate": ""}, RejectionReason.CONVERSION),
+        ({"acquiredDate": "invalid"}, RejectionReason.CONVERSION),
+        ({"acquiredDate": 123}, RejectionReason.CONVERSION),
+    ],
+)
+def test_digital_ownership_rejects_missing_or_invalid_acquired_date(
+    fields: dict[str, object],
+    reason: RejectionReason,
+) -> None:
+    result = parse_digital_content_ownership(
+        {
+            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "rights": [
+                {
+                    "rightType": "Download",
+                    "origin": {"originType": "Purchase"},
+                    **fields,
+                }
+            ],
+        }
+    )
+    assert result == Rejected(reason)
 
 
 @pytest.mark.parametrize(
