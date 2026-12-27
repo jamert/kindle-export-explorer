@@ -12,10 +12,10 @@ from kindle_export_explorer.resolutions import (
     resolution_path,
 )
 
-_OLD_ASIN = "B000000001"
-_NEW_ASIN = "B000000002"
-_SAMPLE_ASIN = "B000000003"
-_DEFAULT_ASIN = "B000000004"
+_OLD_ASIN = "OLDBOOK001"
+_NEW_ASIN = "NEWBOOK001"
+_SAMPLE_ASIN = "SAMPLE0001"
+_DEFAULT_ASIN = "DEFAULT001"
 
 
 def _write_csv(

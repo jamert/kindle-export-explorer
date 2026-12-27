@@ -5,9 +5,12 @@ import pytest
 from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     ASIN,
+    AuthorASIN,
+    CustomerAuthorIdRelationshipSourceRecord,
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerRelationshipIndexSourceRecord,
     OwnershipType,
+    parse_author_id_relationship,
     parse_author_name_relationship,
     parse_cri,
 )
@@ -17,7 +20,7 @@ from kindle_export_explorer.parser import Rejected, RejectionReason
 def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     record = parse_cri(
         {
-            "ASIN": " B123456789 ",
+            "ASIN": " BOOK000001 ",
             "Product Name": " Book ",
             "Resource Type": " ITEM ",
             "Ownership Type": " Sample Owner ",
@@ -25,7 +28,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
             "Sortable Title": "Book, The",
             "Sortable Author Name": "Writer, A",
             "Marketplace": " amazon.com ",
-            "Series Title": " Series B000000001 ",
+            "Series Title": " Series SERIES0001 ",
             "Position In Collection": " 2 ",
         }
     )
@@ -35,14 +38,14 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
     )
     assert isinstance(record, CustomerRelationshipIndexSourceRecord)
     assert record == CustomerRelationshipIndexSourceRecord(
-        asin=ASIN("B123456789"),
+        asin=ASIN("BOOK000001"),
         product_name="Book",
         ownership_type=OwnershipType.SAMPLE_OWNER,
         created_at=datetime(2024, 1, 3, 12, 0, 1, tzinfo=UTC),
         sortable_title="Book, The",
         sortable_author_name="Writer, A",
         marketplace="amazon.com",
-        series_title="Series B000000001",
+        series_title="Series SERIES0001",
         position_in_collection=2,
     )
     assert isinstance(record.asin, ASIN)
@@ -51,7 +54,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
 
 
 _ITEM = {
-    "ASIN": "B123456789",
+    "ASIN": "BOOK000001",
     "Product Name": "Book",
     "Resource Type": "ITEM",
     "Ownership Type": "Item Owner",
@@ -65,7 +68,7 @@ def test_asin_preserves_leading_zeros() -> None:
 
 
 @pytest.mark.parametrize(
-    "value", ["", "B12345678", "B1234567890", "b123456789", "B12345678-"]
+    "value", ["", "BOOK00001", "BOOK0000001", "book000001", "BOOK00000-"]
 )
 def test_parse_cri_rejects_invalid_asins(value: str) -> None:
     result = parse_cri({**_ITEM, "ASIN": value, "Position In Collection": "2"})
@@ -139,7 +142,7 @@ def test_parse_author_name_relationship_maps_and_normalizes_cells() -> None:
 )
 def test_parse_author_name_relationship_filters_missing_names(value: str) -> None:
     result = parse_author_name_relationship(
-        {"ASIN": "B123456789", "Author Name": value}
+        {"ASIN": "BOOK000001", "Author Name": value}
     )
     assert result == Rejected(RejectionReason.FILTER)
 
@@ -147,3 +150,27 @@ def test_parse_author_name_relationship_filters_missing_names(value: str) -> Non
 def test_parse_author_name_relationship_rejects_invalid_book_asin() -> None:
     result = parse_author_name_relationship({"ASIN": "WRONG", "Author Name": "Writer"})
     assert result == Rejected(RejectionReason.CONVERSION)
+
+
+def test_parse_author_id_relationship_maps_and_validates_ids() -> None:
+    record = parse_author_id_relationship(
+        {"ASIN": " 0151003696 ", "Author ID": " AUTHOR0001 "}
+    )
+    assert isinstance(record, CustomerAuthorIdRelationshipSourceRecord)
+    assert type(record.asin) is ASIN
+    assert record.asin == "0151003696"
+    assert isinstance(record.author_asin, AuthorASIN)
+    assert record.author_asin == "AUTHOR0001"
+
+
+@pytest.mark.parametrize(
+    ("author_id", "reason"),
+    [("", RejectionReason.FILTER), ("AUTHOR-001", RejectionReason.CONVERSION)],
+)
+def test_parse_author_id_relationship_rejects_bad_author_ids(
+    author_id: str, reason: RejectionReason
+) -> None:
+    result = parse_author_id_relationship(
+        {"ASIN": "BOOK000001", "Author ID": author_id}
+    )
+    assert result == Rejected(reason)

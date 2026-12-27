@@ -571,14 +571,15 @@ def _process_customer_author_id_relationship_records(
 ) -> None:
     for _, row in _csv_rows(
         files.root,
-        files.named("CustomerAuthorIdRelationship"),
-        lambda row: catalog.has_records_for_asin(row.get("ASIN")),
+        files.source(dataset.CustomerAuthorIdRelationshipSourceRecord),
     ):
-        author_asin = clean(row.get("Author ID"))
-        if author_asin:
-            for book in catalog.records_for_asin(row.get("ASIN")):
-                if author_asin not in book.metadata.author_asins:
-                    book.metadata.author_asins.append(author_asin)
+        record = dataset.parse_author_id_relationship(row)
+        if isinstance(record, Rejected):
+            continue
+
+        for book in catalog.records_for_asin(record.asin):
+            if record.author_asin not in book.metadata.author_asins:
+                book.metadata.author_asins.append(record.author_asin)
 
 
 def _process_customer_genres_records(

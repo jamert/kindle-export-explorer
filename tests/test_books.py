@@ -284,9 +284,10 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         "uli/CustomerAuthorIdRelationship.csv",
         ["ASIN", "Author ID"],
         [
-            ["BOTHBOTH12", "AUTHOR-1"],
-            ["BOTHBOTH12", "AUTHOR-2"],
-            ["BOTHBOTH12", "AUTHOR-1"],
+            ["BOTHBOTH12", " AUTHOR0001 "],
+            ["BOTHBOTH12", "AUTHOR0002"],
+            ["BOTHBOTH12", "AUTHOR0001"],
+            ["BOTHBOTH12", "AUTHOR-001"],
         ],
     )
 
@@ -304,7 +305,7 @@ def test_sample_and_ebook_are_merged_by_asin(tmp_path: Path) -> None:
         "Writer, Primary",
         "Writer, Second",
     )
-    assert tuple(all_books[0].authors.asins) == ("AUTHOR-1", "AUTHOR-2")
+    assert tuple(all_books[0].authors.asins) == ("AUTHOR0001", "AUTHOR0002")
 
     result = CliRunner().invoke(main, ["--show-samples", str(tmp_path)])
     rows = list(csv.DictReader(result.output.splitlines(), dialect="excel-tab"))

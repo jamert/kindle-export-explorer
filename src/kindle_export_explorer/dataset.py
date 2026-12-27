@@ -19,6 +19,10 @@ class ASIN(str):
         return super().__new__(cls, value)
 
 
+class AuthorASIN(ASIN):
+    """An ASIN identifying an author rather than a book."""
+
+
 class OwnershipType(StrEnum):
     ITEM_OWNER = "Item Owner"
     SAMPLE_OWNER = "Sample Owner"
@@ -74,3 +78,12 @@ class CustomerAuthorNameRelationshipSourceRecord:
 
 
 parse_author_name_relationship = parser_for(CustomerAuthorNameRelationshipSourceRecord)
+
+
+@source_record(filename_pattern="CustomerAuthorIdRelationship", missing="")
+class CustomerAuthorIdRelationshipSourceRecord:
+    asin: ASIN = field(metadata=col("ASIN"))
+    author_asin: AuthorASIN = field(metadata=col("Author ID"))
+
+
+parse_author_id_relationship = parser_for(CustomerAuthorIdRelationshipSourceRecord)
