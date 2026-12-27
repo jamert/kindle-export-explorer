@@ -314,20 +314,18 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
             ],
         }
     )
-    assert record is not None
+    assert isinstance(record, DigitalContentOwnershipSourceRecord)
     assert record.content_download_start_date is None
     assert record.resource_product_name == ""
     assert record.rights_origin_type == ""
     assert record.is_sample()
 
 
-def test_digital_ownership_skips_records_without_download_rights() -> None:
-    assert (
-        parse_digital_content_ownership(
-            {
-                "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
-                "rights": [{"rightType": "Lending"}],
-            }
-        )
-        is None
+def test_digital_ownership_filters_records_without_download_rights() -> None:
+    result = parse_digital_content_ownership(
+        {
+            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "rights": [{"rightType": "Lending"}],
+        }
     )
+    assert result == Rejected(RejectionReason.FILTER)

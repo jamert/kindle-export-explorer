@@ -391,7 +391,7 @@ def _process_digital_ownership_records(
             continue
 
         record = dataset.parse_digital_content_ownership(source_dict)
-        if record is not None:
+        if not isinstance(record, Rejected):
             catalog.put_digital_content_ownership_record(record)
 
 

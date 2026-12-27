@@ -10,7 +10,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Self, cast
 
-from .parser import ColumnNaming, col, source_record
+from .parser import ColumnNaming, Rejected, RejectionReason, col, source_record
 
 
 class ASIN(str):
@@ -152,7 +152,7 @@ class DigitalContentOwnershipSourceRecord:
 
 def parse_digital_content_ownership(
     source: Mapping[str, object],
-) -> DigitalContentOwnershipSourceRecord | None:
+) -> DigitalContentOwnershipSourceRecord | Rejected:
     """
     Relevant fields:
     `resource.ASIN`
@@ -175,7 +175,7 @@ def parse_digital_content_ownership(
         if right.get("rightType") == "Download"
     ]
     if not download_rights:
-        return None  # no useful data then  TODO: register in filter
+        return Rejected(RejectionReason.FILTER)
     download_right = download_rights[0]
 
     content_download_start_date: str | None = None
