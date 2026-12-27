@@ -137,23 +137,34 @@ class ResourceType(StrEnum):
     KINDLE_PDOC = "KindlePDoc"
 
 
+class OriginType(StrEnum):
+    PURCHASE = "Purchase"
+    SAMPLE = "Sample"
+    KINDLE_DICTIONARY = "KindleDictionary"
+    KINDLE_USER_GUIDE = "KindleUserGuide"
+    PDOCS = "PDocs"
+
+
 @dataclass(frozen=True, slots=True)
 class DigitalContentOwnershipSourceRecord:
     resource_asin: ASIN
     resource_type: ResourceType
     resource_product_name: str
     rights_acquired_date: str  # TODO: timestamp
-    rights_origin_type: str
+    rights_origin_type: OriginType
     content_download_start_date: str | None  # TODO: timestamp
 
     def is_sample(self) -> bool:
         return (
             self.resource_type is ResourceType.KINDLE_EBOOK_SAMPLE
-            or self.rights_origin_type == "Sample"
+            or self.rights_origin_type is OriginType.SAMPLE
         )
 
     def is_default(self) -> bool:
-        return self.rights_origin_type in ("KindleDictionary", "KindleUserGuide")
+        return self.rights_origin_type in (
+            OriginType.KINDLE_DICTIONARY,
+            OriginType.KINDLE_USER_GUIDE,
+        )
 
 
 def parse_digital_content_ownership(
@@ -194,6 +205,14 @@ def parse_digital_content_ownership(
         return Rejected(RejectionReason.FILTER)
     download_right = download_rights[0]
 
+    origin = download_right.get("origin")
+    if not isinstance(origin, dict):
+        return Rejected(RejectionReason.CONVERSION)
+    try:
+        origin_type = OriginType(cast(dict[str, object], origin).get("originType"))
+    except ValueError:
+        return Rejected(RejectionReason.CONVERSION)
+
     content_download_start_date: str | None = None
     if content_consumptions := [
         consumption
@@ -210,8 +229,6 @@ def parse_digital_content_ownership(
         # TODO: ignore records without valid product name
         resource_product_name=resource.get("Product Name", ""),
         rights_acquired_date=cast(str, download_right["acquiredDate"]),
-        rights_origin_type=cast(dict[str, str], download_right["origin"]).get(
-            "originType", ""
-        ),  # TODO: needs to be cleaned up
+        rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,
     )

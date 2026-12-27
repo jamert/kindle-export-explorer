@@ -14,6 +14,7 @@ from kindle_export_explorer.dataset import (
     CustomerRelationshipIndexSourceRecord,
     DigitalContentOwnershipSourceRecord,
     DocumentMetadataSourceRecord,
+    OriginType,
     OwnershipType,
     ResourceType,
     parse_digital_content_ownership,
@@ -295,12 +296,13 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
     assert isinstance(record, DigitalContentOwnershipSourceRecord)
     assert isinstance(record.resource_asin, ASIN)
     assert record.resource_type is ResourceType.KINDLE_EBOOK
+    assert record.rights_origin_type is OriginType.PURCHASE
     assert record == DigitalContentOwnershipSourceRecord(
         resource_asin=ASIN("BOOK000001"),
         resource_type=ResourceType.KINDLE_EBOOK,
         resource_product_name="Book",
         rights_acquired_date="2024-01-01T10:00:00Z",
-        rights_origin_type="Purchase",
+        rights_origin_type=OriginType.PURCHASE,
         content_download_start_date="2024-01-02T10:00:00Z",
     )
 
@@ -313,7 +315,7 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
                 {
                     "rightType": "Download",
                     "acquiredDate": "2024-01-01T10:00:00Z",
-                    "origin": dict[str, str](),
+                    "origin": {"originType": "Sample"},
                 }
             ],
         }
@@ -322,8 +324,28 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
     assert record.resource_type is ResourceType.KINDLE_EBOOK_SAMPLE
     assert record.content_download_start_date is None
     assert record.resource_product_name == ""
-    assert record.rights_origin_type == ""
+    assert record.rights_origin_type is OriginType.SAMPLE
     assert record.is_sample()
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [{}, {"origin": {}}, {"origin": {"originType": "Unknown"}}],
+)
+def test_digital_ownership_rejects_invalid_origin(fields: dict[str, object]) -> None:
+    result = parse_digital_content_ownership(
+        {
+            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+            "rights": [
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    **fields,
+                }
+            ],
+        }
+    )
+    assert result == Rejected(RejectionReason.CONVERSION)
 
 
 @pytest.mark.parametrize(
