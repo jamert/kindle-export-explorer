@@ -7,6 +7,7 @@ from kindle_export_explorer.dataset import (
     ASIN,
     AuthorASIN,
     BookRelationSourceRecord,
+    CollectionRightsDatastoreSourceRecord,
     CustomerAuthorIdRelationshipSourceRecord,
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerGenresSourceRecord,
@@ -216,3 +217,39 @@ def test_parse_document_metadata_maps_pascal_case_columns() -> None:
         entry_creation_date=datetime(2024, 1, 2, 9, 30, 0, 505000, tzinfo=UTC),
     )
     assert not record.is_default()
+
+
+def test_parse_collection_rights_datastore_book_item() -> None:
+    parse = parser_for(CollectionRightsDatastoreSourceRecord)
+    record = parse(
+        {
+            "record-type": "Item",
+            "item-ASIN": "BOOK000001",
+            "item-product-name": "Book",
+            "item-position-in-series": "0",
+            "series-ASIN": "SERIES0001",
+            "series-product-name": "Series",
+        }
+    )
+    assert isinstance(record, CollectionRightsDatastoreSourceRecord)
+    assert isinstance(record.item_asin, ASIN)
+    assert isinstance(record.series_asin, ASIN)
+    assert record == CollectionRightsDatastoreSourceRecord(
+        item_asin=ASIN("BOOK000001"),
+        item_product_name="Book",
+        item_position_in_series=0,
+        series_asin=ASIN("SERIES0001"),
+        series_product_name="Series",
+    )
+
+
+@pytest.mark.parametrize(
+    ("record_type", "item_asin"),
+    [("Series", "Not Applicable"), ("Item", "urn:collection:1:asin-SERIES0001")],
+)
+def test_collection_rights_datastore_filters_series(
+    record_type: str, item_asin: str
+) -> None:
+    parse = parser_for(CollectionRightsDatastoreSourceRecord)
+    result = parse({"record-type": record_type, "item-ASIN": item_asin})
+    assert result == Rejected(RejectionReason.FILTER)

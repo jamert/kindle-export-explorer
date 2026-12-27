@@ -38,6 +38,17 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     )
 
 
+def test_kebab_case_respects_explicit_column_names() -> None:
+    @source_record(filename_pattern="Books", column_naming=ColumnNaming.KEBAB_CASE)
+    class Book:
+        book_title: str
+        book_id: str = field(metadata=col("book-ID"))
+
+    assert parser_for(Book)({"book-title": "Title", "book-ID": "42"}) == Book(
+        "Title", "42"
+    )
+
+
 def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> None:
     @source_record(filename_pattern="Books")
     class Book:

@@ -362,7 +362,7 @@ def _raise_if_book_files_missing(files: ExportFiles) -> None:
         files.source(CustomerRelationshipIndexSourceRecord),
         files.source(dataset.BookRelationSourceRecord),
         files.source(dataset.DocumentMetadataSourceRecord),
-        files.named("CollectionRightsDatastore"),
+        files.source(dataset.CollectionRightsDatastoreSourceRecord),
     )
     if not any(required_files):
         raise ExportError(
@@ -496,25 +496,14 @@ def _process_collection_rights_datastore_records(
     files: ExportFiles,
     catalog: SourceRecordCatalog,
 ) -> None:
-    for _, row in _csv_rows(
-        files.root,
-        files.named("CollectionRightsDatastore"),
-        lambda row: catalog.has_records_for_asin(clean_item_asin(row.get("item-ASIN"))),
-    ):
-        if clean(row.get("record-type")).casefold() != "item":
-            continue
-        item_asin = clean_item_asin(row.get("item-ASIN"))
-        records = catalog.records_for_asin(item_asin)
-        # Some rows connect nested series or describe unowned catalog items.
-        if not records:
-            continue
-        for record in records:
-            record.metadata.set_title(row.get("item-product-name"), 45)
-            record.metadata.set_series(
-                row.get("series-product-name"),
-                row.get("item-position-in-series"),
-                50,
-                row.get("series-ASIN"),
+    for record in files.records(dataset.CollectionRightsDatastoreSourceRecord):
+        for book in catalog.records_for_asin(record.item_asin):
+            book.metadata.set_title(record.item_product_name, 45)
+            book.metadata.set_series(
+                record.series_product_name,
+                record.item_position_in_series,
+                10,
+                record.series_asin,
             )
 
 
@@ -710,16 +699,17 @@ class BookMetadata:
 
     def set_series(
         self,
-        title: object,
-        position: object,
+        title: str,
+        position: int | None,
         rank: int,
-        asin: object = "",
+        asin: str | None,
     ) -> None:
-        series_title = clean(title)
-        if series_title and rank >= self._series_rank:
-            self.series_title = series_title
-            self.series_position = parse_series_position(position)
-            self.series_asin = clean(asin) or None
+        # TODO: For matching series, prefer Saga display titles and ASINs
+        # but CRI positions. For now CRI wins for the entire series.
+        if title and rank >= self._series_rank:
+            self.series_title = title
+            self.series_position = position
+            self.series_asin = asin
             self._series_rank = rank
 
 
@@ -827,12 +817,8 @@ class SourceRecordCatalog:
             if record.marketplace:
                 metadata.marketplaces.add(record.marketplace)
             series_title, series_asin = split_series_title_and_asin(record.series_title)
-            position = record.position_in_collection
             metadata.set_series(
-                series_title,
-                str(position) if isinstance(position, int) else "",
-                10,
-                series_asin,
+                series_title, record.position_in_collection, 50, series_asin
             )
 
     def kindle(
@@ -920,9 +906,6 @@ class SourceRecordCatalog:
             if self._selector.joined_document(record)
         }
 
-    def has_records_for_asin(self, asin: object) -> bool:
-        return bool(self.records_for_asin(asin))
-
     def records_for_asin(self, asin: object) -> list[AsinBookRecord]:
         asin_value = _clean_identifier(asin)
         records: list[AsinBookRecord] = [
@@ -955,24 +938,6 @@ def clean(value: object) -> str:
     text = "" if value is None else str(value).strip()
     missing = ("not available", "not applicable", "null", "none")
     return "" if text.casefold() in missing else text
-
-
-def parse_series_position(value: object) -> int | None:
-    result = clean(value)
-    if not result:
-        return None
-    try:
-        return int(result)
-    except ValueError:
-        return None
-
-
-def clean_item_asin(value: object) -> str:
-    result = clean(value)
-    prefix = "urn:collection:1:asin-"
-    if result.casefold().startswith(prefix):
-        return result[len(prefix) :]
-    return result
 
 
 def _joined(values: Iterable[str]) -> str:
@@ -1087,22 +1052,6 @@ def normalize_sharded_path(root: ExportPath, path: ExportPath) -> str:
     return _relative_path(root, path)
 
 
-def _csv_rows(
-    root: ExportPath,
-    paths: Iterable[ExportPath],
-    predicate: Callable[[dict[str, str]], bool] | None = None,
-) -> Iterator[tuple[str, dict[str, str]]]:
-    for path in paths:
-        try:
-            with path.open(encoding="utf-8-sig", newline="") as stream:
-                source_path = normalize_sharded_path(root, path)
-                for row in csv.DictReader(stream, restval=""):
-                    if predicate is None or predicate(row):
-                        yield source_path, row
-        except (OSError, UnicodeError, csv.Error) as exc:
-            raise ExportError(f"cannot read {path}: {exc}") from exc
-
-
 class ExportFiles:
     """Index files in an unpacked export directory or ZIP archive."""
 
@@ -1154,10 +1103,15 @@ class ExportFiles:
     def records[T](self, record_type: type[T]) -> Iterator[T]:
         """Yield accepted records from all matching CSV files, skipping rejected rows."""
         parse = parser_for(record_type)
-        for _, row in _csv_rows(self.root, self.source(record_type)):
-            record = parse(row)
-            if not isinstance(record, Rejected):
-                yield record
+        for path in self.source(record_type):
+            try:
+                with path.open(encoding="utf-8-sig", newline="") as stream:
+                    for row in csv.DictReader(stream, restval=""):
+                        record = parse(row)
+                        if not isinstance(record, Rejected):
+                            yield record
+            except (OSError, UnicodeError, csv.Error) as exc:
+                raise ExportError(f"cannot read {path}: {exc}") from exc
 
     def named(self, fragment: str, suffix: str = ".csv") -> list[ExportPath]:
         needle = fragment.casefold()

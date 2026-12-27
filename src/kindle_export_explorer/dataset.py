@@ -110,3 +110,22 @@ class DocumentMetadataSourceRecord:
             self.document_provider.casefold() == "amazon cloud drive"
             and filename == "notice from amazon cloud drive.docx"
         )
+
+
+@source_record(
+    filename_pattern="CollectionRightsDatastore",
+    column_naming=ColumnNaming.KEBAB_CASE,
+)
+class CollectionRightsDatastoreSourceRecord:
+    @staticmethod
+    def __prefilter__(row: Mapping[str, str]) -> bool:
+        if row.get("record-type") != "Item":
+            return False
+        # Collection URNs identify nested series, not individual books.
+        return not row.get("item-ASIN", "").startswith("urn:collection:1:asin-")
+
+    item_asin: ASIN = field(metadata=col("item-ASIN"))
+    item_product_name: str
+    item_position_in_series: int
+    series_asin: ASIN = field(metadata=col("series-ASIN"))
+    series_product_name: str

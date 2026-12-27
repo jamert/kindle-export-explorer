@@ -378,7 +378,17 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
                 "Series",
                 "2",
                 "www.amazon.com",
-            ]
+            ],
+            [
+                "BOOK000001",
+                "Another Book",
+                "ITEM",
+                "Item Owner",
+                "2024-01-03T12:00:01Z",
+                "Not Available",
+                "Not Available",
+                "www.amazon.com",
+            ],
         ],
     )
     write_csv(
@@ -398,7 +408,11 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
             "item-product-name",
             "item-position-in-series",
         ],
-        [["Item", "SERIES-1", "Saga Series", "PRINTPRINT", "Print Book", "3"]],
+        [
+            ["Item", "SERIES0001", "Saga Series", "PRINTPRINT", "Print Book", "3"],
+            ["Item", "SERIES0001", "Saga Series", "BOOK000001", "Another Book", "0"],
+            ["Item", "SERIES0001", "Saga Series", "BOOK000002", "Unowned Book", "1"],
+        ],
     )
 
     runner = CliRunner()
@@ -415,14 +429,28 @@ def test_extra_adds_series_genres_and_link(tmp_path: Path) -> None:
         "ownership_digital",
         "ownership_print",
     ]
-    row = next(csv.DictReader(extra.output.splitlines(), dialect="excel-tab"))
-    assert row["series_title"] == "Saga Series"
-    assert row["series_asin"] == "SERIES-1"
-    assert row["series_position"] == "3"
+    rows = {
+        row["asin"]: row
+        for row in csv.DictReader(extra.output.splitlines(), dialect="excel-tab")
+    }
+    assert set(rows) == {"PRINTPRINT", "BOOK000001"}
+
+    # CRI wins as a whole even when it lacks a series ASIN.
+    row = rows["PRINTPRINT"]
+    assert row["series_title"] == "Series"
+    assert row["series_asin"] == ""
+    assert row["series_position"] == "2"
+    assert row["series_link"] == ""
     assert row["genres"] == "History"
     assert "marketplace" not in row
     assert row["link"] == "https://www.amazon.com/dp/PRINTPRINT"
-    assert row["series_link"] == "https://www.amazon.com/dp/SERIES-1"
+
+    # Saga supplies the series when CRI has no series title.
+    fallback = rows["BOOK000001"]
+    assert fallback["series_title"] == "Saga Series"
+    assert fallback["series_asin"] == "SERIES0001"
+    assert fallback["series_position"] == "0"
+    assert fallback["series_link"] == "https://www.amazon.com/dp/SERIES0001"
 
     removed_raw = runner.invoke(main, ["--raw", str(tmp_path)])
     assert removed_raw.exit_code != 0

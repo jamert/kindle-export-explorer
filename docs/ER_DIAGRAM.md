@@ -83,11 +83,10 @@ represent simultaneous print and Kindle ownership under one ASIN.
   `Authors.names` and `Authors.asins` preserve the available author names and Amazon
   author-page ASINs as separate lists. They are deliberately unpaired because some
   authors have no Amazon page and the source provides no name-to-ID relationship.
-- **Series:** Saga provides `series-product-name`, `series-ASIN`, and item position as
-  separate fields. ULI commonly encodes the title and ASIN together as
-  `<series title> <series ASIN>`; this value is split using a strict ASIN suffix before
-  canonicalization. A ULI series value without that suffix is retained with a null
-  series ASIN. The export has no explicit sortable series title.
+- **Series:** When the ULI CustomerRelationshipIndex provides a series title, its
+  title, ASIN, and position take precedence as a group. A trailing ASIN is split
+  from `<series title> <series ASIN>`; without that suffix the ASIN remains null.
+  Saga supplies the series only when the index provides no series title.
 - **Genres:** distinct CustomerGenres values.
 - **Marketplace:** ULI Marketplace. Conflicts produce a warning on stderr. An
   `amazon.com` domain wins; otherwise the first value by sorted domain wins.
@@ -98,8 +97,9 @@ Kindle ebook and sample rows are accumulated as separate `KindleBookRecord` obje
 deduplicated by ASIN and variant. `CanonicalizationService.convert_kindle(*records)`
 merges each ASIN group into one canonical output. Full-ebook ownership takes precedence
 over sample ownership. Print records are deduplicated by ASIN, while personal
-documents are deduplicated by `DocumentId`. Saga item identifiers with the
-`urn:collection:1:asin-` prefix are normalized before joining.
+documents are deduplicated by `DocumentId`. Only Saga `Item` rows for existing
+book ASINs are joined. Items with the `urn:collection:1:asin-` prefix describe
+nested series and are excluded.
 
 No joins use title, author name, author ID, order ID, filename, or fuzzy matching.
 Author-ID rows are retained in the joined source data but do not identify a particular

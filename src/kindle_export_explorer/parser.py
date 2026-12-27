@@ -33,6 +33,7 @@ class ColumnNaming(StrEnum):
     SNAKE_CASE = "snake_case"
     CAPITALIZED = "capitalized"
     PASCAL_CASE = "pascal_case"
+    KEBAB_CASE = "kebab_case"
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,8 +54,9 @@ def source_record[T](
 ) -> Callable[[type[T]], type[T]]:
     """Declare a frozen, slotted record for CSV filenames containing filename_pattern.
 
-    Headers default to field names. CAPITALIZED maps book_title to "Book Title"
-    and PASCAL_CASE to "BookTitle". An explicit col("...") overrides the convention.
+    Headers default to field names. CAPITALIZED maps book_title to "Book Title",
+    PASCAL_CASE to "BookTitle", and KEBAB_CASE to "book-title".
+    An explicit col("...") overrides the convention.
     No missing markers are implicit. Include "" in missing to treat blanks as missing.
     The parser is built once, when the record is decorated.
     """
@@ -201,6 +203,8 @@ def _build_parser[T](
             header = " ".join(map(str.capitalize, field.name.split("_")))
         elif column_naming is ColumnNaming.PASCAL_CASE:
             header = "".join(map(str.capitalize, field.name.split("_")))
+        elif column_naming is ColumnNaming.KEBAB_CASE:
+            header = field.name.replace("_", "-")
         else:
             header = field.name
 
