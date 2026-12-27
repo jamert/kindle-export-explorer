@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> None:
 def _csv_rows(paths: list[ExportPath]) -> Iterator[dict[str, str]]:
     for path in paths:
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            yield from csv.DictReader(stream)
+            yield from csv.DictReader(stream, restval="")
 
 
 def _parse_timestamp(value: object) -> datetime | None:

@@ -421,7 +421,7 @@ def _csv_rows(
     for path in paths:
         try:
             with path.open(encoding="utf-8-sig", newline="") as stream:
-                for row in csv.DictReader(stream):
+                for row in csv.DictReader(stream, restval=""):
                     if predicate is None or predicate(row):
                         yield row
         except (OSError, UnicodeError, csv.Error) as exc:
