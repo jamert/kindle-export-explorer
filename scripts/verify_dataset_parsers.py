@@ -227,21 +227,30 @@ def main() -> int:
     >>> parse.__module__ = synthetic.__name__
     >>> synthetic.parse_inventory = parse
 
-    A ZIP export is checked and unrelated CSVs are ignored:
+    A ZIP export is checked in record class name order, not filename or parser
+    name order. Unrelated CSVs are ignored:
 
+    >>> @source_record(filename_pattern="Aisle")
+    ... class WarehouseRow:
+    ...     shelves: int
+    >>> parse_aisle = parser_for(WarehouseRow)
+    >>> parse_aisle.__module__ = synthetic.__name__
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp) / "export.zip"
     ...     with ZipFile(path, "w") as archive:
     ...         archive.writestr(
     ...             "Kindle/data/Inventory.1.csv", "units\n 42 \nNot Available\n"
     ...         )
+    ...         archive.writestr("Kindle/data/Aisle.csv", "shelves\n7\n")
     ...         archive.writestr("Kindle/data/unrelated.csv", "units\ninvalid\n")
     ...     with (
     ...         patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}),
     ...         patch(f"{__name__}.dataset", synthetic),
+    ...         patch.object(synthetic, "parse_aisle", parse_aisle, create=True),
     ...     ):
     ...         main()
     Inventory: 2 checked / 1 passed / 1 filtered / 0 failed
+    Aisle: 1 checked / 1 passed / 0 filtered / 0 failed
     0
 
     A missing dataset is skipped; a conversion rejection fails verification
@@ -298,7 +307,8 @@ def main() -> int:
     try:
         files = ExportFiles(Path(export_path))
         passed = True
-        for record_type, parse in declared_parsers():
+        parsers = sorted(declared_parsers(), key=lambda entry: entry[0].__name__)
+        for record_type, parse in parsers:
             if not verify_dataset(files, record_type, parse):
                 passed = False
     except (ExportError, OSError, UnicodeError, csv.Error) as exc:
