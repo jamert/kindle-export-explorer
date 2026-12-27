@@ -282,24 +282,17 @@ def _assemble_acquisition_records(
                 ),
             )
 
-    relationship_paths = files.source(CustomerRelationshipIndexSourceRecord)
-    if relationship_paths:
+    if files.source(CustomerRelationshipIndexSourceRecord):
         recognized = True
-    for row in _csv_rows(
-        relationship_paths,
-        lambda row: _row_asin_selected(row, "ASIN", predicate),
-    ):
-        if clean(row.get("Resource Type")).casefold() != "item":
+    for record in files.records(CustomerRelationshipIndexSourceRecord):
+        if record.is_sample() or record.asin in kindle_asins:
             continue
-        if clean(row.get("Ownership Type")).casefold() != "item owner":
-            continue
-        asin = clean(row.get("ASIN"))
-        if not asin or asin in kindle_asins:
+        if not predicate(CanonicalKey(asin=record.asin)):
             continue
         catalog.add_print(
             PrintAcquisitionRecord(
-                asin=asin,
-                timestamp=_parse_timestamp(row.get("Relationship Creation Date")),
+                asin=record.asin,
+                timestamp=record.relationship_creation_date,
             ),
         )
 
@@ -336,15 +329,6 @@ def _csv_rows(
                         yield row
         except (OSError, UnicodeError, csv.Error) as exc:
             raise ExportError(f"cannot read {path}: {exc}") from exc
-
-
-def _row_asin_selected(
-    row: dict[str, str],
-    column: str,
-    predicate: CanonicalKeyPredicate,
-) -> bool:
-    asin = clean(row.get(column))
-    return bool(asin) and predicate(CanonicalKey(asin=asin))
 
 
 def _row_document_selected(

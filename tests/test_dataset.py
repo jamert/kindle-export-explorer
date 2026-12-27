@@ -25,7 +25,8 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
             "Product Name": " Book ",
             "Resource Type": " ITEM ",
             "Ownership Type": " Sample Owner ",
-            "Created At": " 2024-01-03T12:00:01Z ",
+            "Created At": "ignored",
+            "Relationship Creation Date": " 2024-01-02T09:30:00Z ",
             "Sortable Title": "Book, The",
             "Sortable Author Name": "Writer, A",
             "Marketplace": " amazon.com ",
@@ -42,7 +43,7 @@ def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
         asin=ASIN("BOOK000001"),
         product_name="Book",
         ownership_type=OwnershipType.SAMPLE_OWNER,
-        created_at=datetime(2024, 1, 3, 12, 0, 1, tzinfo=UTC),
+        relationship_creation_date=datetime(2024, 1, 2, 9, 30, tzinfo=UTC),
         sortable_title="Book, The",
         sortable_author_name="Writer, A",
         marketplace="amazon.com",
@@ -59,7 +60,7 @@ _ITEM = {
     "Product Name": "Book",
     "Resource Type": "ITEM",
     "Ownership Type": "Item Owner",
-    "Created At": "2024-01-03T12:00:01Z",
+    "Relationship Creation Date": "2024-01-02T09:30:00Z",
     "Marketplace": "amazon.com",
 }
 

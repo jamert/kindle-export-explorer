@@ -117,6 +117,16 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
                 "amazon.com",
                 "Not Available",
             ],
+            [
+                "SAMPLE0001",
+                "ITEM",
+                "Sample Owner",
+                "2024-01-01T10:00:00Z",
+                "2024-01-01T08:30:00Z",
+                "Sample",
+                "amazon.com",
+                "Not Available",
+            ],
         ],
     )
     write_csv(

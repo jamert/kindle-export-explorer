@@ -44,7 +44,9 @@ class CustomerRelationshipIndexSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     product_name: str
     ownership_type: OwnershipType
-    created_at: datetime
+    # Use the original ownership date for acquisitions. "Created At" can reflect
+    # a later update to the ownership record, even years after purchase.
+    relationship_creation_date: datetime
     sortable_title: str | None
     sortable_author_name: str | None
     marketplace: str
