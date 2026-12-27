@@ -62,15 +62,20 @@ def declared_parsers() -> Iterator[tuple[type, SourceRecordParser]]:
     File matching uses the declared pattern across shards, not the class name:
 
     >>> from tempfile import TemporaryDirectory
+    >>> from types import ModuleType
     >>> from unittest.mock import patch
     >>> from kindle_export_explorer.parser import parser_for, source_record
     >>> @source_record(filename_pattern="reading-sessions")
     ... class Session:
     ...     pages: int
+    >>> synthetic = ModuleType("synthetic_dataset")
     >>> parse = parser_for(Session)
-    >>> parse.__module__ = dataset.__name__
-    >>> with patch.object(dataset, "parse_session", parse, create=True):
+    >>> parse.__module__ = synthetic.__name__
+    >>> synthetic.parse_session = parse
+    >>> with patch(f"{__name__}.dataset", synthetic):
     ...     parsers = dict(declared_parsers())
+    >>> parsers == {Session: parse}
+    True
     >>> with TemporaryDirectory() as tmp:
     ...     root = Path(tmp)
     ...     for name in ("Kindle.Reading-Sessions.1.csv", "reading-sessions.2.csv"):
@@ -200,8 +205,9 @@ def main() -> int:
 
     With no export configured, verification is skipped:
 
-    >>> from kindle_export_explorer.parser import source_record
+    >>> from kindle_export_explorer.parser import parser_for, source_record
     >>> from tempfile import TemporaryDirectory
+    >>> from types import ModuleType
     >>> from unittest.mock import patch
     >>> from zipfile import ZipFile
     >>> with patch.dict(os.environ):
@@ -210,45 +216,49 @@ def main() -> int:
     KINDLE_EXPORT_PATH is not set; skipping parser verification.
     0
 
-    A ZIP export is checked with the real parser; unrelated CSVs are ignored:
+    Use a synthetic dataset module to exercise discovery with a real parser,
+    without depending on which datasets the application currently supports:
+
+    >>> @source_record(filename_pattern="Inventory", missing="Not Available")
+    ... class InventoryRow:
+    ...     units: int
+    >>> synthetic = ModuleType("synthetic_dataset")
+    >>> parse = parser_for(InventoryRow)
+    >>> parse.__module__ = synthetic.__name__
+    >>> synthetic.parse_inventory = parse
+
+    A ZIP export is checked and unrelated CSVs are ignored:
 
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp) / "export.zip"
     ...     with ZipFile(path, "w") as archive:
     ...         archive.writestr(
-    ...             "Kindle/data/CustomerRelationshipIndex.1.csv",
-    ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...             "Position In Collection,Created At,Sortable Title,Sortable Author Name,"
-    ...             "Series Title\n"
-    ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com,Not Available,"
-    ...             "2024-01-03T12:00:01Z,Not Available,Not Available,Not Available\n"
-    ...             "Not Available,Not Available,LIST,List Owner,amazon.com,Not Available,"
-    ...             "2024-01-03T12:00:02Z\n",
+    ...             "Kindle/data/Inventory.1.csv", "units\n 42 \nNot Available\n"
     ...         )
-    ...         archive.writestr("Kindle/data/unrelated.csv", "original\n ignored \n")
-    ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}):
+    ...         archive.writestr("Kindle/data/unrelated.csv", "units\ninvalid\n")
+    ...     with (
+    ...         patch.dict(os.environ, {KINDLE_EXPORT_PATH: str(path)}),
+    ...         patch(f"{__name__}.dataset", synthetic),
+    ...     ):
     ...         main()
-    CustomerAuthorNameRelationship: no matching CSV files (skipped)
-    CustomerRelationshipIndex: 2 checked / 1 passed / 1 filtered / 0 failed
+    Inventory: 2 checked / 1 passed / 1 filtered / 0 failed
     0
 
-    Conversion rejections fail verification and identify the source line:
+    A missing dataset is skipped; a conversion rejection fails verification
+    and identifies the source line:
 
     >>> with TemporaryDirectory() as tmp:
-    ...     path = Path(tmp) / "CustomerRelationshipIndex.csv"
-    ...     _ = path.write_text(
-    ...         "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...         "Position In Collection,Created At,Sortable Title,Sortable Author Name,"
-    ...         "Series Title\n"
-    ...         "BOOKA12345,Book A,ITEM,Item Owner,amazon.com,invalid,2024-01-03T12:00:01Z\n"
-    ...         "BOOKB12345,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z,"
-    ...         "Not Available,Not Available,Not Available\n"
-    ...     )
-    ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
+    ...     with (
+    ...         patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}),
+    ...         patch(f"{__name__}.dataset", synthetic),
+    ...     ):
     ...         main()
-    CustomerAuthorNameRelationship: no matching CSV files (skipped)
-    CustomerRelationshipIndex: 2 checked / 1 passed / 0 filtered / 1 failed
-      CustomerRelationshipIndex.csv:2: Rejected: conversion
+    ...         _ = (Path(tmp) / "Inventory.csv").write_text("units\ninvalid\n2\n")
+    ...         main()
+    Inventory: no matching CSV files (skipped)
+    0
+    Inventory: 2 checked / 1 passed / 0 filtered / 1 failed
+      Inventory.csv:2: Rejected: conversion
     1
 
     Verification reports at most five failures across shards.
