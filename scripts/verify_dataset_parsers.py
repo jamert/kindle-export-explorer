@@ -29,6 +29,32 @@ type SourceRecordParser = Callable[[Row], object]
 
 PARSER_PREFIX = "parse_"
 
+# Whole-cell placeholders observed in the Kindle CSV export, plus N/A from
+# the parser fixtures. Keep status values such as "Not Interested" distinct.
+NA_MARKERS = frozenset(
+    {
+        "",
+        "n/a",
+        "no data",
+        "none",
+        "not applicable",
+        "not available",
+        "null",
+        "undefined",
+        "unknown",
+        # Dataset-specific placeholders for absent IDs, metadata, or results.
+        "invalid-asin",
+        "no lookup performed for this action",
+        "no program involved",
+        "no results selected",
+        "no section shown",
+        "not a dictionary lookup card action",
+        "not a translation lookup card action",
+        "not included in search result",
+        "unknown type",
+    }
+)
+
 
 def declared_parsers() -> Iterator[tuple[type, SourceRecordParser]]:
     r"""Yield source record types and their corresponding parser functions.
@@ -70,21 +96,28 @@ def declared_parsers() -> Iterator[tuple[type, SourceRecordParser]]:
 
 @singledispatch
 def verify(value: object) -> bool:
-    r"""Reject strings only if they start or end with a literal space.
+    r"""Reject strings with a leading/trailing literal space or an N/A marker.
 
-    Types without a verification rule pass.
+    Markers match the entire string, ignoring case. Missing values in parsed
+    records must be represented by None, not by an empty string.
 
-    >>> all(verify(value) for value in ("", "a b", "\ttext\n", "\u00a0text", 1, None))
-    True
-    >>> any(verify(value) for value in (" a", "a ", " "))
+    >>> verify("")
     False
+    >>> verify(None)
+    True
+    >>> all(verify(value) for value in ("a b", "\ttext\n", "\u00a0text", 1))
+    True
+    >>> any(verify(value) for value in (" a", "a ", " ", "NOT AVAILABLE", "n/A"))
+    False
+    >>> all(verify(value) for value in ("Not Interested", "The Unknown", "No Data Yet"))
+    True
     """
     return True
 
 
 @verify.register
 def _(value: str) -> bool:
-    return not (value.startswith(" ") or value.endswith(" "))
+    return value == value.strip(" ") and value.casefold() not in NA_MARKERS
 
 
 def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
@@ -185,9 +218,10 @@ def main() -> int:
     ...         archive.writestr(
     ...             "Kindle/data/CustomerRelationshipIndex.1.csv",
     ...             "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...             "Position In Collection,Created At\n"
+    ...             "Position In Collection,Created At,Sortable Title,Sortable Author Name,"
+    ...             "Series Title\n"
     ...             " B123456789 , A Book ,ITEM,Item Owner,amazon.com,Not Available,"
-    ...             "2024-01-03T12:00:01Z\n"
+    ...             "2024-01-03T12:00:01Z,Not Available,Not Available,Not Available\n"
     ...             "Not Available,Not Available,LIST,List Owner,amazon.com,Not Available,"
     ...             "2024-01-03T12:00:02Z\n",
     ...         )
@@ -203,9 +237,11 @@ def main() -> int:
     ...     path = Path(tmp) / "CustomerRelationshipIndex.csv"
     ...     _ = path.write_text(
     ...         "ASIN,Product Name,Resource Type,Ownership Type,Marketplace,"
-    ...         "Position In Collection,Created At\n"
+    ...         "Position In Collection,Created At,Sortable Title,Sortable Author Name,"
+    ...         "Series Title\n"
     ...         "BOOKA12345,Book A,ITEM,Item Owner,amazon.com,invalid,2024-01-03T12:00:01Z\n"
-    ...         "BOOKB12345,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z\n"
+    ...         "BOOKB12345,Book B,ITEM,Item Owner,amazon.com,2,2024-01-03T12:00:02Z,"
+    ...         "Not Available,Not Available,Not Available\n"
     ...     )
     ...     with patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}):
     ...         main()
@@ -214,7 +250,8 @@ def main() -> int:
     1
 
     Verification reports at most five failures across shards.
-    A parser exception or multiple bad fields still count as just one failed row:
+    A parser exception or multiple bad fields still count as just one failed row.
+    A short CSV row is padded with an empty string, which must not survive parsing:
 
     >>> @source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
@@ -227,7 +264,7 @@ def main() -> int:
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp)
     ...     _ = (path / "Probe.1.csv").write_text(
-    ...         'left,right\n\n" line 1\nline 2",trailing \nbroken,x\nok,ok\n third,x\n'
+    ...         'left,right\n\n" line 1\nline 2",trailing \nbroken,x\nok,ok\nNo Data\n'
     ...     )
     ...     _ = (path / "Probe.2.csv").write_text(
     ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
@@ -236,7 +273,7 @@ def main() -> int:
     Probe: 7 checked / 1 passed / 0 filtered / 6 failed
       Probe.1.csv:3-4: left=' line 1\nline 2', right='trailing '
       Probe.1.csv:5: ValueError: bad row
-      Probe.1.csv:7: left=' third'
+      Probe.1.csv:7: left='No Data', right=''
       Probe.2.csv:2: left=' fourth'
       Probe.2.csv:3: left=' fifth'
     False
