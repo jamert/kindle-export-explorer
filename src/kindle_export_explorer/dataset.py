@@ -3,7 +3,7 @@ Source record descriptions and parsers definitions for used datasets.
 """
 
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
@@ -167,6 +167,19 @@ class DigitalContentOwnershipSourceRecord:
         )
 
 
+class _MissingValue(Exception):
+    """A required JSON value is absent or null."""
+
+
+def required[T](value: object, convert: Callable[[str], T]) -> T:
+    """Convert a required JSON string without treating empty strings as missing."""
+    if value is None:
+        raise _MissingValue
+    if not isinstance(value, str):
+        raise TypeError("expected a JSON string")
+    return convert(value)
+
+
 def parse_digital_content_ownership(
     source: Mapping[str, object],
 ) -> DigitalContentOwnershipSourceRecord | Rejected:
@@ -182,55 +195,47 @@ def parse_digital_content_ownership(
     `rights[].consumptions[].resourceItemType -> filter on "Content"; the records is optional
     `rights[].consumptions[].startDate` -> possible date when buyer engaged with the content (downloaded)
     """
-    raw_resource = source.get("resource")
-    if raw_resource is None:
-        return Rejected(RejectionReason.FILTER)
-    if not isinstance(raw_resource, dict):
-        return Rejected(RejectionReason.CONVERSION)
-    resource = cast(dict[str, object], raw_resource)
-
-    # Personal documents without an ASIN are reconstructed from DocumentMetadata.
-    raw_asin = resource.get("ASIN")
-    raw_resource_type = resource.get("resourceType")
-    product_name = resource.get("Product Name")
-    if raw_asin is None or raw_resource_type is None or product_name is None:
-        return Rejected(RejectionReason.FILTER)
-    if not isinstance(raw_asin, str) or not isinstance(product_name, str):
-        return Rejected(RejectionReason.CONVERSION)
     try:
-        asin = ASIN(raw_asin)
-        resource_type = ResourceType(raw_resource_type)
-    except ValueError:
-        return Rejected(RejectionReason.CONVERSION)
+        raw_resource = source.get("resource")
+        if raw_resource is None:
+            raise _MissingValue
+        if not isinstance(raw_resource, dict):
+            raise TypeError("expected a resource object")
+        resource = cast(dict[str, object], raw_resource)
 
-    # NOTE: data-based assumption that record always have at least one 'Download' right
-    rights = source.get("rights")
-    if rights is None:
-        return Rejected(RejectionReason.FILTER)
-    if not isinstance(rights, list):
-        return Rejected(RejectionReason.CONVERSION)
-    for right in cast(list[object], rights):  # always non-empty in practice
-        if not isinstance(right, dict):
-            return Rejected(RejectionReason.CONVERSION)
-        download_right = cast(dict[str, object], right)
-        if download_right.get("rightType") == "Download":
-            break
-    else:
-        return Rejected(RejectionReason.FILTER)
+        # Personal documents without an ASIN are reconstructed from DocumentMetadata.
+        asin = required(resource.get("ASIN"), ASIN)
+        resource_type = required(resource.get("resourceType"), ResourceType)
+        product_name = required(resource.get("Product Name"), str)
 
-    raw_acquired_date = download_right.get("acquiredDate")
-    origin = download_right.get("origin")
-    if raw_acquired_date is None or origin is None:
+        # NOTE: data-based assumption that record always have at least one 'Download' right
+        rights = source.get("rights")
+        if rights is None:
+            raise _MissingValue
+        if not isinstance(rights, list):
+            raise TypeError("expected a list of rights")
+        for right in cast(list[object], rights):  # always non-empty in practice
+            if not isinstance(right, dict):
+                raise TypeError("expected a right object")
+            download_right = cast(dict[str, object], right)
+            if download_right.get("rightType") == "Download":
+                break
+        else:
+            raise _MissingValue
+
+        acquired_date = required(
+            download_right.get("acquiredDate"), datetime.fromisoformat
+        )
+        raw_origin = download_right.get("origin")
+        if raw_origin is None:
+            raise _MissingValue
+        if not isinstance(raw_origin, dict):
+            raise TypeError("expected an origin object")
+        origin = cast(dict[str, object], raw_origin)
+        origin_type = required(origin.get("originType"), OriginType)
+    except _MissingValue:
         return Rejected(RejectionReason.FILTER)
-    if not isinstance(raw_acquired_date, str) or not isinstance(origin, dict):
-        return Rejected(RejectionReason.CONVERSION)
-    raw_origin_type = cast(dict[str, object], origin).get("originType")
-    if raw_origin_type is None:
-        return Rejected(RejectionReason.FILTER)
-    try:
-        acquired_date = datetime.fromisoformat(raw_acquired_date)
-        origin_type = OriginType(raw_origin_type)
-    except ValueError:
+    except TypeError, ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
     content_download_start_date = _parse_content_download_start_date(
