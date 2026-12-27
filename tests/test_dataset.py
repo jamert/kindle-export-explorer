@@ -12,8 +12,10 @@ from kindle_export_explorer.dataset import (
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerGenresSourceRecord,
     CustomerRelationshipIndexSourceRecord,
+    DigitalContentOwnershipSourceRecord,
     DocumentMetadataSourceRecord,
     OwnershipType,
+    parse_digital_content_ownership,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason, parser_for
 
@@ -253,3 +255,79 @@ def test_collection_rights_datastore_filters_series(
     parse = parser_for(CollectionRightsDatastoreSourceRecord)
     result = parse({"record-type": record_type, "item-ASIN": item_asin})
     assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_digital_ownership_uses_first_download_and_first_content_consumption() -> None:
+    record = parse_digital_content_ownership(
+        {
+            "resource": {
+                "ASIN": "BOOK000001",
+                "resourceType": "KindleEBook",
+                "Product Name": "Book",
+            },
+            "rights": [
+                {"rightType": "Lending"},
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    "origin": {"originType": "Purchase"},
+                    "consumptions": [
+                        {"resourceItemType": "Cover"},
+                        {
+                            "resourceItemType": "Content",
+                            "startDate": "2024-01-02T10:00:00Z",
+                        },
+                        {
+                            "resourceItemType": "Content",
+                            "startDate": "2024-01-03T10:00:00Z",
+                        },
+                    ],
+                },
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-04T10:00:00Z",
+                    "origin": {"originType": "Sample"},
+                },
+            ],
+        }
+    )
+    assert record == DigitalContentOwnershipSourceRecord(
+        resource_asin="BOOK000001",
+        resource_type="KindleEBook",
+        resource_product_name="Book",
+        rights_acquired_date="2024-01-01T10:00:00Z",
+        rights_origin_type="Purchase",
+        content_download_start_date="2024-01-02T10:00:00Z",
+    )
+
+
+def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
+    record = parse_digital_content_ownership(
+        {
+            "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBookSample"},
+            "rights": [
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    "origin": dict[str, str](),
+                }
+            ],
+        }
+    )
+    assert record is not None
+    assert record.content_download_start_date is None
+    assert record.resource_product_name == ""
+    assert record.rights_origin_type == ""
+    assert record.is_sample()
+
+
+def test_digital_ownership_skips_records_without_download_rights() -> None:
+    assert (
+        parse_digital_content_ownership(
+            {
+                "resource": {"ASIN": "BOOK000001", "resourceType": "KindleEBook"},
+                "rights": [{"rightType": "Lending"}],
+            }
+        )
+        is None
+    )

@@ -4,11 +4,11 @@ Source record descriptions and parsers definitions for used datasets.
 
 import re
 from collections.abc import Mapping
-from dataclasses import field
+from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Self
+from typing import Self, cast
 
 from .parser import ColumnNaming, col, source_record
 
@@ -129,3 +129,73 @@ class CollectionRightsDatastoreSourceRecord:
     item_position_in_series: int
     series_asin: ASIN = field(metadata=col("series-ASIN"))
     series_product_name: str
+
+
+@dataclass(frozen=True, slots=True)
+class DigitalContentOwnershipSourceRecord:
+    resource_asin: str
+    resource_type: str
+    resource_product_name: str
+    rights_acquired_date: str  # TODO: timestamp
+    rights_origin_type: str
+    content_download_start_date: str | None  # TODO: timestamp
+
+    def is_sample(self) -> bool:
+        return (
+            self.resource_type == "KindleEBookSample"
+            or self.rights_origin_type == "Sample"
+        )
+
+    def is_default(self) -> bool:
+        return self.rights_origin_type in ("KindleDictionary", "KindleUserGuide")
+
+
+def parse_digital_content_ownership(
+    source: Mapping[str, object],
+) -> DigitalContentOwnershipSourceRecord | None:
+    """
+    Relevant fields:
+    `resource.ASIN`
+    `resource.resourceType` -> KindleEBook", "KindleEBookSample", "KindlePDoc" (personal document)
+    `resource.Product Name` -> book name, repeated in other files
+    `rights[].rightType` -> we only need "Download", because it has more information than corresponding "Lending"
+      in my data, there was no case where I had Lending but didn't have Download
+    `rights[].acquiredDate`
+    `rights[].origin.originType` -> allows to separate purchases from default kindle items (and sample)
+    `rights[].consumptions[].resourceItemType -> filter on "Content"; the records is optional
+    `rights[].consumptions[].startDate` -> possible date when buyer engaged with the content (downloaded)
+    """
+    resource = cast(dict[str, str], source.get("resource", {}))
+    # NOTE: data-based assumption that record always have at least one 'Download' right
+    download_rights = [
+        right
+        for right in cast(
+            list[dict[str, object]], source.get("rights", [])
+        )  # always non-empty in practice
+        if right.get("rightType") == "Download"
+    ]
+    if not download_rights:
+        return None  # no useful data then  TODO: register in filter
+    download_right = download_rights[0]
+
+    content_download_start_date: str | None = None
+    if content_consumptions := [
+        consumption
+        for consumption in cast(
+            list[dict[str, str]], download_right.get("consumptions", {})
+        )
+        if consumption["resourceItemType"] == "Content"
+    ]:
+        content_download_start_date = content_consumptions[0]["startDate"]
+
+    return DigitalContentOwnershipSourceRecord(
+        resource_asin=resource["ASIN"],
+        resource_type=resource["resourceType"],
+        # TODO: ignore records without valid product name
+        resource_product_name=resource.get("Product Name", ""),
+        rights_acquired_date=cast(str, download_right["acquiredDate"]),
+        rights_origin_type=cast(dict[str, str], download_right["origin"]).get(
+            "originType", ""
+        ),  # TODO: needs to be cleaned up
+        content_download_start_date=content_download_start_date,
+    )
