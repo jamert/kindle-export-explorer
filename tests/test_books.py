@@ -114,9 +114,13 @@ def test_default_kindle_content_is_hidden_unless_requested(tmp_path: Path) -> No
     ownership = tmp_path / "Digital.Content.Ownership"
     ownership.mkdir()
     records = [
-        ("DEFAULT-DICT", "Kindle Dictionary", "KindleDictionary"),
-        ("DEFAULT-GUIDE", "Kindle User Guide", "KindleUserGuide"),
-        ("BALLET", "Technical Manual and Dictionary of Classical Ballet", "Purchase"),
+        ("DICT000001", "Kindle Dictionary", "KindleDictionary"),
+        ("GUIDE00001", "Kindle User Guide", "KindleUserGuide"),
+        (
+            "BALLET0001",
+            "Technical Manual and Dictionary of Classical Ballet",
+            "Purchase",
+        ),
     ]
     for number, (asin, title, origin) in enumerate(records):
         (ownership / f"Digital.Content.Ownership.{number}.json").write_text(
@@ -141,35 +145,35 @@ def test_default_kindle_content_is_hidden_unless_requested(tmp_path: Path) -> No
 
     assert [
         book.asin for book in reconstruct_books(tmp_path, selector=BooksSelector())
-    ] == ["BALLET"]
+    ] == ["BALLET0001"]
     assert {
         book.asin
         for book in reconstruct_books(
             tmp_path, selector=BooksSelector(show_default=True)
         )
     } == {
-        "BALLET",
-        "DEFAULT-DICT",
-        "DEFAULT-GUIDE",
+        "BALLET0001",
+        "DICT000001",
+        "GUIDE00001",
     }
 
     runner = CliRunner()
     default_result = runner.invoke(main, [str(tmp_path)])
     shown_result = runner.invoke(main, ["--show-default", str(tmp_path)])
     assert default_result.exit_code == 0
-    assert "DEFAULT-DICT" not in default_result.output
-    assert "DEFAULT-GUIDE" not in default_result.output
-    assert "BALLET" in default_result.output
-    assert "DEFAULT-DICT" in shown_result.output
-    assert "DEFAULT-GUIDE" in shown_result.output
+    assert "DICT000001" not in default_result.output
+    assert "GUIDE00001" not in default_result.output
+    assert "BALLET0001" in default_result.output
+    assert "DICT000001" in shown_result.output
+    assert "GUIDE00001" in shown_result.output
 
 
 def test_samples_are_hidden_unless_requested_and_have_a_column(tmp_path: Path) -> None:
     ownership = tmp_path / "Digital.Content.Ownership"
     ownership.mkdir()
     records = [
-        ("FULL", "A Full Book", "KindleEBook", "Purchase"),
-        ("SAMPLE", "A Book Sample", "KindleEBookSample", "Sample"),
+        ("BOOK000001", "A Full Book", "KindleEBook", "Purchase"),
+        ("SAMPLE0001", "A Book Sample", "KindleEBookSample", "Sample"),
     ]
     for number, (asin, title, resource_type, origin) in enumerate(records):
         (ownership / f"Digital.Content.Ownership.{number}.json").write_text(
@@ -194,21 +198,21 @@ def test_samples_are_hidden_unless_requested_and_have_a_column(tmp_path: Path) -
 
     assert [
         book.asin for book in reconstruct_books(tmp_path, selector=BooksSelector())
-    ] == ["FULL"]
+    ] == ["BOOK000001"]
     books = reconstruct_books(tmp_path, selector=BooksSelector(show_samples=True))
     assert {book.asin: book.ownership_digital for book in books} == {
-        "FULL": "kindle_ebook",
-        "SAMPLE": "kindle_sample",
+        "BOOK000001": "kindle_ebook",
+        "SAMPLE0001": "kindle_sample",
     }
 
     runner = CliRunner()
     default_result = runner.invoke(main, [str(tmp_path)])
     shown_result = runner.invoke(main, ["--show-samples", str(tmp_path)])
     assert default_result.exit_code == 0
-    assert "SAMPLE" not in default_result.output
-    assert "SAMPLE" in shown_result.output
+    assert "SAMPLE0001" not in default_result.output
+    assert "SAMPLE0001" in shown_result.output
     rows = list(csv.DictReader(shown_result.output.splitlines(), dialect="excel-tab"))
-    sample = next(row for row in rows if row["key"] == "asin:SAMPLE")
+    sample = next(row for row in rows if row["key"] == "asin:SAMPLE0001")
     assert sample["ownership_digital"] == "kindle_sample"
 
 
@@ -669,7 +673,7 @@ def test_json_and_jsonl_aliases_print_json_lines_with_native_types(
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "SAMPLE",
+                    "ASIN": "SAMPLE0001",
                     "Product Name": "Échantillon",
                     "resourceType": "KindleEBookSample",
                 },
@@ -694,8 +698,8 @@ def test_json_and_jsonl_aliases_print_json_lines_with_native_types(
         lines = result.output.splitlines()
         assert len(lines) == 1
         record = json.loads(lines[0])
-        assert record["key"] == "asin:SAMPLE"
-        assert record["asin"] == "SAMPLE"
+        assert record["key"] == "asin:SAMPLE0001"
+        assert record["asin"] == "SAMPLE0001"
         assert record["document_id"] is None
         assert record["title"] == "Échantillon"
         assert record["author"] == {"names": [], "asins": []}
@@ -710,7 +714,7 @@ def test_json_and_jsonl_aliases_print_json_lines_with_native_types(
 def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     ownership = tmp_path / "Digital.Content.Ownership"
     ownership.mkdir()
-    for number, asin in enumerate(("BOOK1", "BOOK2", "BOOK3"), 1):
+    for number, asin in enumerate(("BOOK000001", "BOOK000002", "BOOK000003"), 1):
         (ownership / f"Digital.Content.Ownership.{number}.json").write_text(
             json.dumps(
                 {
@@ -735,7 +739,7 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "SAMPLE",
+                    "ASIN": "SAMPLE0001",
                     "Product Name": "Sample Book",
                     "resourceType": "KindleEBookSample",
                 },
@@ -784,34 +788,34 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     runner = CliRunner()
     tsv_result = runner.invoke(
         main,
-        ["--include", " book1,DOC-123,SAMPLE,PRINTPRINT ", str(tmp_path)],
+        ["--include", " book000001,DOC-123,SAMPLE0001,PRINTPRINT ", str(tmp_path)],
     )
     assert tsv_result.exit_code == 0
     tsv_rows = list(csv.DictReader(tsv_result.output.splitlines(), dialect="excel-tab"))
     assert {row["key"] for row in tsv_rows} == {
-        "asin:BOOK1",
-        "asin:SAMPLE",
+        "asin:BOOK000001",
+        "asin:SAMPLE0001",
         "asin:PRINTPRINT",
         "document:DOC-123",
     }
-    sample = next(row for row in tsv_rows if row["key"] == "asin:SAMPLE")
+    sample = next(row for row in tsv_rows if row["key"] == "asin:SAMPLE0001")
     assert sample["ownership_digital"] == "kindle_sample"
     printed = next(row for row in tsv_rows if row["key"] == "asin:PRINTPRINT")
     assert printed["ownership_digital"] == "unknown"
     assert printed["ownership_print"] == "true"
 
     json_result = runner.invoke(
-        main, ["--jsonl", "--include", "BOOK2,missing", str(tmp_path)]
+        main, ["--jsonl", "--include", "BOOK000002,missing", str(tmp_path)]
     )
     assert json_result.exit_code == 0
     json_rows = [json.loads(line) for line in json_result.output.splitlines()]
-    assert [row["key"] for row in json_rows] == ["asin:BOOK2"]
+    assert [row["key"] for row in json_rows] == ["asin:BOOK000002"]
 
     empty_result = runner.invoke(main, ["--include", " , ", str(tmp_path)])
     assert empty_result.exit_code != 0
     assert "provide at least one key, ASIN, or document ID" in empty_result.output
 
-    removed_result = runner.invoke(main, ["--asin", "BOOK1", str(tmp_path)])
+    removed_result = runner.invoke(main, ["--asin", "BOOK000001", str(tmp_path)])
     assert removed_result.exit_code != 0
     assert "No such option '--asin'" in removed_result.output
 
@@ -819,7 +823,7 @@ def test_include_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
 def test_exclude_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
     ownership = tmp_path / "Digital.Content.Ownership"
     ownership.mkdir()
-    for number, asin in enumerate(("BOOK1", "BOOK2", "BOOK3"), 1):
+    for number, asin in enumerate(("BOOK000001", "BOOK000002", "BOOK000003"), 1):
         (ownership / f"Digital.Content.Ownership.{number}.json").write_text(
             json.dumps(
                 {
@@ -848,13 +852,13 @@ def test_exclude_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
 
     runner = CliRunner()
     tsv_result = runner.invoke(
-        main, ["--exclude", " book1,DOC-123,missing ", str(tmp_path)]
+        main, ["--exclude", " book000001,DOC-123,missing ", str(tmp_path)]
     )
     assert tsv_result.exit_code == 0
     tsv_rows = list(csv.DictReader(tsv_result.output.splitlines(), dialect="excel-tab"))
     assert {row["key"] for row in tsv_rows} == {
-        "asin:BOOK2",
-        "asin:BOOK3",
+        "asin:BOOK000002",
+        "asin:BOOK000003",
     }
 
     json_result = runner.invoke(
@@ -862,15 +866,15 @@ def test_exclude_filter_accepts_asins_and_document_ids(tmp_path: Path) -> None:
         [
             "--jsonl",
             "--include",
-            "BOOK1,BOOK2,DOC-123",
+            "BOOK000001,BOOK000002,DOC-123",
             "--exclude",
-            "BOOK2,DOC-123",
+            "BOOK000002,DOC-123",
             str(tmp_path),
         ],
     )
     assert json_result.exit_code == 0
     json_rows = [json.loads(line) for line in json_result.output.splitlines()]
-    assert [row["key"] for row in json_rows] == ["asin:BOOK1"]
+    assert [row["key"] for row in json_rows] == ["asin:BOOK000001"]
 
     unknown_result = runner.invoke(main, ["--exclude", "missing", str(tmp_path)])
     assert unknown_result.exit_code == 0

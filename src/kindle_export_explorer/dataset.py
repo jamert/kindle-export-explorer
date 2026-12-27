@@ -133,7 +133,7 @@ class CollectionRightsDatastoreSourceRecord:
 
 @dataclass(frozen=True, slots=True)
 class DigitalContentOwnershipSourceRecord:
-    resource_asin: str
+    resource_asin: ASIN
     resource_type: str
     resource_product_name: str
     rights_acquired_date: str  # TODO: timestamp
@@ -167,9 +167,13 @@ def parse_digital_content_ownership(
     """
     resource = cast(dict[str, str], source.get("resource", {}))
     # Personal documents without an ASIN are reconstructed from DocumentMetadata.
-    asin = resource.get("ASIN")
-    if not asin:
+    raw_asin = resource.get("ASIN")
+    if not raw_asin:
         return Rejected(RejectionReason.FILTER)
+    try:
+        asin = ASIN(raw_asin)
+    except TypeError, ValueError:
+        return Rejected(RejectionReason.CONVERSION)
 
     # NOTE: data-based assumption that record always have at least one 'Download' right
     download_rights = [

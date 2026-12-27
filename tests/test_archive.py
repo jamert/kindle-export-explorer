@@ -35,7 +35,7 @@ def _make_export(root: Path) -> None:
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "BOOK1",
+                    "ASIN": "BOOK000001",
                     "Product Name": "Archive Test Book",
                     "resourceType": "KindleEBook",
                 },
@@ -63,7 +63,7 @@ def _make_export(root: Path) -> None:
         ],
         [
             [
-                "BOOK1",
+                "BOOK000001",
                 "E-Book",
                 "2025-02-01T10:00:00Z",
                 "2025-02-01T10:05:00Z",
@@ -76,7 +76,7 @@ def _make_export(root: Path) -> None:
         root,
         "Digital.Content.Whispersync/whispersync.csv",
         ["ASIN", "Annotation Type", "Customer modified date on device", "Is Deleted"],
-        [["BOOK1", "kindle.most_recent_read", "2025-02-01T10:05:00Z", "No"]],
+        [["BOOK000001", "kindle.most_recent_read", "2025-02-01T10:05:00Z", "No"]],
     )
 
 
@@ -100,7 +100,7 @@ def test_all_commands_and_exploration_match_directory_and_archive(
     commands = [
         ["books", "--acquisition"],
         ["overview"],
-        ["reading", "asin:BOOK1"],
+        ["reading", "asin:BOOK000001"],
     ]
     for command in commands:
         directory_result = runner.invoke(main, [*command, str(root)])
@@ -135,7 +135,7 @@ def test_environment_path_and_explicit_path_priority(
     commands = [
         ["books", "--acquisition"],
         ["overview"],
-        ["reading", "asin:BOOK1"],
+        ["reading", "asin:BOOK000001"],
     ]
     for command in commands:
         expected = runner.invoke(main, [*command, str(root)])

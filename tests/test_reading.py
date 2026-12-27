@@ -31,7 +31,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "BOOK",
+                    "ASIN": "BOOK000001",
                     "Product Name": "The Book Title",
                     "resourceType": "KindleEBook",
                 },
@@ -50,7 +50,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "SAMPLE",
+                    "ASIN": "SAMPLE0001",
                     "Product Name": "Sample Only",
                     "resourceType": "KindleEBookSample",
                 },
@@ -69,7 +69,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         json.dumps(
             {
                 "resource": {
-                    "ASIN": "DEFAULT",
+                    "ASIN": "DEFAULT001",
                     "Product Name": "Dictionary",
                     "resourceType": "KindleEBook",
                 },
@@ -97,7 +97,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         ],
         [
             [
-                "BOOK",
+                "BOOK000001",
                 "2024-01-01T10:00:00Z",
                 "2024-01-01T10:05:00Z",
                 "E-Book Sample",
@@ -105,7 +105,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "12",
             ],
             [
-                "BOOK",
+                "BOOK000001",
                 "2024-01-01T10:06:00Z",
                 "2024-01-01T10:07:00Z",
                 "E-Book",
@@ -127,7 +127,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         ],
         [
             [
-                "BOOK",
+                "BOOK000001",
                 "2024-01-01T10:00:00.500Z",
                 "2024-01-01T10:05:00Z",
                 "299500.0",
@@ -150,7 +150,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         ],
         [
             [
-                "BOOK",
+                "BOOK000001",
                 "",
                 "kindle.last_read",
                 "EBSP",
@@ -160,7 +160,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "No",
             ],
             [
-                "BOOK",
+                "BOOK000001",
                 "",
                 "kindle.most_recent_read",
                 "EBSP",
@@ -170,7 +170,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "No",
             ],
             [
-                "BOOK",
+                "BOOK000001",
                 "",
                 "kindle.most_recent_read",
                 "EBSP",
@@ -180,7 +180,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "No",
             ],
             [
-                "BOOK",
+                "BOOK000001",
                 "",
                 "kindle.highlight",
                 "EBSP",
@@ -215,7 +215,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         ],
         [
             [
-                "BOOK",
+                "BOOK000001",
                 "2024-01-01T10:05:03Z",
                 "2024-01-01T10:05:00Z",
                 "2024-01-01T10:05:03Z",
@@ -228,14 +228,14 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         tmp_path,
         "Kindle.Devices.autoMarkAsRead/Kindle.Devices.autoMarkAsRead.csv",
         ["active_ASIN", "created_timestamp", "file_auto_marked_as_read"],
-        [["BOOK", "2024-01-01T10:05:05Z", "BOOK"]],
+        [["BOOK000001", "2024-01-01T10:05:05Z", "BOOK000001"]],
     )
     write_csv(
         tmp_path,
         "Kindle.ReadingInsights/Kindle.UserUniqueTitlesCompleted.csv",
         ["asin_date_and_content_type", "product_name", "personal_document_id"],
         [
-            ["BOOK_2024-01-01_AUTOMATIC", "Book", ""],
+            ["BOOK000001_2024-01-01_AUTOMATIC", "Book", ""],
             ["invalid", "Ignored", ""],
         ],
     )
@@ -247,9 +247,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         predicate=lambda key: key.document_id == "DOC-ID",
     )
 
-    assert set(by_key) == {"asin:BOOK", "document:DOC-ID"}
+    assert set(by_key) == {"asin:BOOK000001", "document:DOC-ID"}
     assert [str(reading.key) for reading in selected] == ["document:DOC-ID"]
-    book = by_key["asin:BOOK"]
+    book = by_key["asin:BOOK000001"]
     assert len(book.device_sessions) == 2
     assert book.device_sessions[0].content_type == "E-Book Sample"
     assert book.device_sessions[0].start == datetime(
@@ -311,11 +311,11 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
 
     result = CliRunner().invoke(
         reading_main,
-        ["asin:BOOK", str(tmp_path)],
+        ["asin:BOOK000001", str(tmp_path)],
     )
     assert result.exit_code == 0
     output = json.loads(result.output)
-    assert output["key"] == "asin:BOOK"
+    assert output["key"] == "asin:BOOK000001"
     assert output["title"] == "The Book Title"
     assert output["device_sessions"][0]["start"] == "2024-01-01T10:00:00Z"
     assert output["device_sessions"][0]["content_type"] == "E-Book Sample"
@@ -355,7 +355,10 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     overview_rows = list(
         csv.DictReader(overview_result.output.splitlines(), dialect="excel-tab"),
     )
-    assert [row["key"] for row in overview_rows] == ["asin:SAMPLE", "asin:BOOK"]
+    assert [row["key"] for row in overview_rows] == [
+        "asin:SAMPLE0001",
+        "asin:BOOK000001",
+    ]
     assert overview_rows[0]["acquired_sample"] == "2024-01-01T00:00:00Z"
     assert overview_rows[0]["acquired_book"] == ""
     assert overview_rows[0]["reading_ds_total_reading_humanized"] == ""
@@ -373,15 +376,15 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         [
             "--json",
             "--include",
-            "BOOK,SAMPLE",
+            "BOOK000001,SAMPLE0001",
             "--exclude",
-            "SAMPLE",
+            "SAMPLE0001",
             str(tmp_path),
         ],
     )
     assert overview_json_result.exit_code == 0
     overview_json = json.loads(overview_json_result.output)
-    assert overview_json["key"] == "asin:BOOK"
+    assert overview_json["key"] == "asin:BOOK000001"
     assert overview_json["acquired_sample"] is None
     assert overview_json["acquired_book"] == "2024-01-02T00:00:00Z"
     assert overview_json["reading_ds_total_reading_humanized"] == "5m"

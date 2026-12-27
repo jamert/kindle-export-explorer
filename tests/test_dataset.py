@@ -291,8 +291,10 @@ def test_digital_ownership_uses_first_download_and_first_content_consumption() -
             ],
         }
     )
+    assert isinstance(record, DigitalContentOwnershipSourceRecord)
+    assert isinstance(record.resource_asin, ASIN)
     assert record == DigitalContentOwnershipSourceRecord(
-        resource_asin="BOOK000001",
+        resource_asin=ASIN("BOOK000001"),
         resource_type="KindleEBook",
         resource_product_name="Book",
         rights_acquired_date="2024-01-01T10:00:00Z",
@@ -319,6 +321,22 @@ def test_digital_ownership_without_consumptions_preserves_defaults() -> None:
     assert record.resource_product_name == ""
     assert record.rights_origin_type == ""
     assert record.is_sample()
+
+
+def test_digital_ownership_rejects_invalid_asin() -> None:
+    result = parse_digital_content_ownership(
+        {
+            "resource": {"ASIN": "INVALID", "resourceType": "KindleEBook"},
+            "rights": [
+                {
+                    "rightType": "Download",
+                    "acquiredDate": "2024-01-01T10:00:00Z",
+                    "origin": {"originType": "Purchase"},
+                }
+            ],
+        }
+    )
+    assert result == Rejected(RejectionReason.CONVERSION)
 
 
 def test_digital_ownership_filters_personal_documents_without_asin() -> None:
