@@ -2,7 +2,7 @@
 """Verify parsed records in the CSV datasets under KINDLE_EXPORT_PATH.
 
 Discovery pairs local ``parse_*`` functions returning ``T | Rejected`` with CSV files
-whose names contain the record type's ``NAME_PATTERN`` (case-insensitive).
+whose names contain the record type's ``filename_pattern`` (case-insensitive).
 """
 
 import csv
@@ -13,11 +13,15 @@ from dataclasses import fields, is_dataclass
 from functools import singledispatch
 from inspect import isfunction
 from pathlib import Path
-from typing import ClassVar, Protocol, TypeGuard, get_args, get_type_hints
+from typing import get_args, get_type_hints
 
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles, ExportPath
-from kindle_export_explorer.parser import Rejected, RejectionReason
+from kindle_export_explorer.parser import (
+    Rejected,
+    RejectionReason,
+    filename_pattern_for,
+)
 from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
 type Row = Mapping[str, str]
@@ -26,12 +30,30 @@ type SourceRecordParser = Callable[[Row], object]
 PARSER_PREFIX = "parse_"
 
 
-class SourceRecord(Protocol):
-    NAME_PATTERN: ClassVar[str]
+def declared_parsers() -> Iterator[tuple[type, SourceRecordParser]]:
+    r"""Yield source record types and their corresponding parser functions.
 
+    File matching uses the declared pattern across shards, not the class name:
 
-def declared_parsers() -> Iterator[tuple[type[SourceRecord], SourceRecordParser]]:
-    """Yield source record types and their corresponding parser functions."""
+    >>> from tempfile import TemporaryDirectory
+    >>> from unittest.mock import patch
+    >>> from kindle_export_explorer.parser import parser_for, source_record
+    >>> @source_record(filename_pattern="reading-sessions")
+    ... class Session:
+    ...     pages: int
+    >>> parse = parser_for(Session)
+    >>> parse.__module__ = dataset.__name__
+    >>> with patch.object(dataset, "parse_session", parse, create=True):
+    ...     parsers = dict(declared_parsers())
+    >>> with TemporaryDirectory() as tmp:
+    ...     root = Path(tmp)
+    ...     for name in ("Kindle.Reading-Sessions.1.csv", "reading-sessions.2.csv"):
+    ...         _ = (root / name).write_text("pages\n42\n")
+    ...     _ = (root / "Session.csv").write_text("pages\ninvalid\n")
+    ...     verify_dataset(ExportFiles(root), Session, parsers[Session])
+    reading-sessions: 2 checked / 2 passed / 0 filtered / 0 failed
+    True
+    """
     for name in dir(dataset):
         if not name.startswith(PARSER_PREFIX):
             continue
@@ -42,18 +64,8 @@ def declared_parsers() -> Iterator[tuple[type[SourceRecord], SourceRecordParser]
         for record_type in get_args(result_type):
             if not isinstance(record_type, type) or not is_dataclass(record_type):
                 continue
-            if result_type != record_type | Rejected:
-                continue
-            if not _has_name_pattern(record_type):
-                raise TypeError(
-                    f"{record_type.__name__}.NAME_PATTERN must be a non-empty string"
-                )
-            yield record_type, parse
-
-
-def _has_name_pattern(record_type: type) -> TypeGuard[type[SourceRecord]]:
-    pattern: object = getattr(record_type, "NAME_PATTERN", None)
-    return isinstance(pattern, str) and bool(pattern.strip())
+            if result_type == record_type | Rejected:
+                yield record_type, parse
 
 
 @singledispatch
@@ -98,10 +110,10 @@ def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
 
 
 def verify_dataset(
-    files: ExportFiles, record_type: type[SourceRecord], parse: SourceRecordParser
+    files: ExportFiles, record_type: type, parse: SourceRecordParser
 ) -> bool:
-    name = record_type.NAME_PATTERN
-    paths = files.named(name)
+    name = filename_pattern_for(record_type)
+    paths = files.source(record_type)
     if not paths:
         print(f"{name}: no matching CSV files (skipped)")
         return True
@@ -155,7 +167,7 @@ def main() -> int:
 
     With no export configured, verification is skipped:
 
-    >>> from dataclasses import dataclass
+    >>> from kindle_export_explorer.parser import source_record
     >>> from tempfile import TemporaryDirectory
     >>> from unittest.mock import patch
     >>> from zipfile import ZipFile
@@ -204,9 +216,8 @@ def main() -> int:
     Verification reports at most five failures across shards.
     A parser exception or multiple bad fields still count as just one failed row:
 
-    >>> @dataclass
+    >>> @source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
-    ...     NAME_PATTERN: ClassVar[str] = "Probe"
     ...     left: object
     ...     right: object
     >>> def parse_probe(row: Row) -> ProbeSourceRecord | Rejected:

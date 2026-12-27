@@ -282,7 +282,7 @@ def _assemble_acquisition_records(
                 ),
             )
 
-    relationship_paths = files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN)
+    relationship_paths = files.source(CustomerRelationshipIndexSourceRecord)
     if relationship_paths:
         recognized = True
     for row in _csv_rows(

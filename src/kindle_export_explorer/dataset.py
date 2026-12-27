@@ -4,12 +4,12 @@ Source record descriptions and parsers definitions for used datasets.
 
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import field
 from datetime import datetime
 from enum import StrEnum
-from typing import ClassVar, Self
+from typing import Self
 
-from .parser import ColumnNaming, col, parser_for
+from .parser import ColumnNaming, col, parser_for, source_record
 
 
 class ASIN(str):
@@ -24,12 +24,12 @@ class OwnershipType(StrEnum):
     SAMPLE_OWNER = "Sample Owner"
 
 
-@dataclass(frozen=True, slots=True)
+@source_record(
+    filename_pattern="CustomerRelationshipIndex",
+    column_naming=ColumnNaming.CAPITALIZED,
+    missing="Not Available",
+)
 class CustomerRelationshipIndexSourceRecord:
-    NAME_PATTERN: ClassVar[str] = "CustomerRelationshipIndex"
-    COLUMN_NAMING: ClassVar[ColumnNaming] = ColumnNaming.CAPITALIZED
-    MISSING: ClassVar[str] = "Not Available"
-
     @staticmethod
     def __prefilter__(row: Mapping[str, str]) -> bool:
         return (

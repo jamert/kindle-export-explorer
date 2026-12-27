@@ -16,7 +16,7 @@ from zipfile import Path as ZipPath
 from zipfile import ZipFile, is_zipfile
 
 from . import dataset
-from .parser import Rejected
+from .parser import Rejected, filename_pattern_for
 
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
@@ -371,13 +371,15 @@ def _raise_if_book_files_missing(files: ExportFiles) -> None:
     """Raise when the export contains no files used to reconstruct books."""
     required_files = (
         files.named("Digital.Content.Ownership", ".json"),
-        files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN),
+        files.source(CustomerRelationshipIndexSourceRecord),
         files.named("BookRelation.csv"),
         files.named("DocumentMetadata"),
         files.named("CollectionRightsDatastore"),
     )
     if not any(required_files):
-        raise ExportError(f"no recognized Kindle export files found in {files.source}")
+        raise ExportError(
+            f"no recognized Kindle export files found in {files.export_path}"
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -476,7 +478,7 @@ def _process_customer_relationship_index_records(
 ) -> None:
     for _, row in _csv_rows(
         files.root,
-        files.named(CustomerRelationshipIndexSourceRecord.NAME_PATTERN),
+        files.source(CustomerRelationshipIndexSourceRecord),
     ):
         record = dataset.parse_cri(row)
         if isinstance(record, Rejected):
@@ -1163,13 +1165,13 @@ class ExportFiles:
     """Index files in an unpacked export directory or ZIP archive."""
 
     def __init__(self, source: Path) -> None:
-        self.source = source.expanduser()
+        self.export_path = source.expanduser()
         self._archive: ZipFile | None = None
-        if self.source.is_dir():
-            self.root: ExportPath = self.source
-        elif self.source.is_file() and is_zipfile(self.source):
+        if self.export_path.is_dir():
+            self.root: ExportPath = self.export_path
+        elif self.export_path.is_file() and is_zipfile(self.export_path):
             try:
-                self._archive = ZipFile(self.source)
+                self._archive = ZipFile(self.export_path)
                 archive_root = ZipPath(self._archive)
                 children = [
                     child
@@ -1187,10 +1189,10 @@ class ExportFiles:
                 )
             except (OSError, BadZipFile) as exc:
                 raise ExportError(
-                    f"cannot read ZIP archive {self.source}: {exc}"
+                    f"cannot read ZIP archive {self.export_path}: {exc}"
                 ) from exc
         else:
-            raise ExportError(f"not a directory or ZIP archive: {self.source}")
+            raise ExportError(f"not a directory or ZIP archive: {self.export_path}")
 
         self._files = sorted(
             (path for path in self.root.rglob("*") if path.is_file()),
@@ -1202,6 +1204,10 @@ class ExportFiles:
 
     def relative(self, path: ExportPath) -> str:
         return _relative_path(self.root, path)
+
+    def source(self, record_type: type) -> list[ExportPath]:
+        """Find the CSV files for a source record type."""
+        return self.named(filename_pattern_for(record_type))
 
     def named(self, fragment: str, suffix: str = ".csv") -> list[ExportPath]:
         needle = fragment.casefold()

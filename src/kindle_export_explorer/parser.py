@@ -2,15 +2,24 @@
 Small internal framework for making parsers for source records.
 """
 
+import dataclasses
 from collections.abc import Callable, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime
 from enum import StrEnum
 from types import NoneType, UnionType
-from typing import cast, get_args, get_type_hints
+from typing import cast, dataclass_transform, get_args, get_type_hints
 
-__all__ = ["ColumnNaming", "Rejected", "RejectionReason", "col", "parser_for"]
+__all__ = [
+    "ColumnNaming",
+    "Rejected",
+    "RejectionReason",
+    "col",
+    "filename_pattern_for",
+    "parser_for",
+    "source_record",
+]
 
 type Cell = str | int | datetime | None
 type Converter = Callable[[str], Cell]
@@ -24,6 +33,77 @@ class ColumnNaming(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
+class _SourceRecordMetadata:
+    filename_pattern: str
+    column_naming: ColumnNaming
+    missing: frozenset[str]
+
+
+METADATA_ATTR = "_source_record_metadata"
+
+
+@dataclass_transform(frozen_default=True, field_specifiers=(dataclasses.field,))
+def source_record[T](
+    *,
+    filename_pattern: str,
+    column_naming: ColumnNaming = ColumnNaming.SNAKE_CASE,
+    missing: str | AbstractSet[str] | None = None,
+) -> Callable[[type[T]], type[T]]:
+    """Declare a frozen, slotted record for CSV filenames containing filename_pattern.
+
+    Headers default to field names. ColumnNaming.CAPITALIZED maps book_title
+    to "Book Title". An explicit col("...") header overrides either convention.
+    No missing markers are implicit. Include "" in missing to treat blanks as missing.
+    """
+    if type(filename_pattern) is not str or not filename_pattern.strip():
+        raise TypeError("filename_pattern must be a non-empty string")
+    if type(column_naming) is not ColumnNaming:
+        raise TypeError("column_naming must be a ColumnNaming")
+
+    metadata = _SourceRecordMetadata(
+        filename_pattern, column_naming, _make_string_set(missing)
+    )
+
+    def decorate(cls: type[T]) -> type[T]:
+        record_type = dataclass(frozen=True, slots=True)(cls)
+        if METADATA_ATTR in vars(record_type):
+            raise TypeError(f"{METADATA_ATTR} is reserved by @source_record")
+        setattr(record_type, METADATA_ATTR, metadata)
+        return record_type
+
+    return decorate
+
+
+def _make_string_set(value: object) -> frozenset[str]:
+    if value is None:
+        return frozenset()
+    if isinstance(value, str):
+        return frozenset({value})
+
+    error = "missing must be a str or set of strings"
+    if not isinstance(value, AbstractSet):
+        raise TypeError(error)
+    markers: set[str] = set()
+    for marker in cast(AbstractSet[object], value):
+        if not isinstance(marker, str):
+            raise TypeError(error)
+        markers.add(marker)
+    return frozenset(markers)
+
+
+def filename_pattern_for(record_type: type) -> str:
+    """Return the case-insensitive filename fragment for a source record."""
+    return _metadata_for(record_type).filename_pattern
+
+
+def _metadata_for(record_type: type) -> _SourceRecordMetadata:
+    metadata = vars(record_type).get(METADATA_ATTR)
+    if not isinstance(metadata, _SourceRecordMetadata):
+        raise TypeError(f"{record_type.__name__} must be decorated with @source_record")
+    return metadata
+
+
+@dataclass(frozen=True, slots=True)
 class Column:
     header: str
     optional: bool
@@ -34,10 +114,9 @@ def col(
     name: str | None = None, *, missing: str | AbstractSet[str] | None = None
 ) -> dict[str, str | frozenset[str] | None]:
     """Override a field's CSV header or replace all dataset missing-value markers."""
-    if isinstance(missing, str):
-        missing = {missing}
-    markers = None if missing is None else frozenset(missing)
-    return {"column": name, "missing": markers}
+    if missing is None:
+        return {"column": name}
+    return {"column": name, "missing": _make_string_set(missing)}
 
 
 class RejectionReason(StrEnum):
@@ -51,11 +130,7 @@ class Rejected:
 
 
 def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rejected]:
-    """Build a parser for CSV-based source record.
-
-    Headers default to field names (ColumnNaming.SNAKE_CASE). Set COLUMN_NAMING
-    to ColumnNaming.CAPITALIZED for "Book Title" instead of "book_title".
-    An explicit col("...") header takes precedence over either convention.
+    """Build a parser for a CSV-based source record (decorated with @source_record).
 
     The optional __prefilter__(row) sees all columns with whitespace stripped
     from their values before missing markers or type conversions are applied.
@@ -64,24 +139,15 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     String subclasses must accept a single string and raise ValueError for
     invalid values, which the parser reports as conversion rejections.
 
-    No missing markers are implicit. Include "" in MISSING to treat blanks as missing.
     An explicit col(missing=...) replaces the dataset markers for that field.
     Missing values become None for optional fields and filter the row otherwise.
     """
-    if not is_dataclass(record_type):
-        raise TypeError("expected a dataclass")
-
     # dataset-level directives
-    column_naming: ColumnNaming = getattr(
-        record_type, "COLUMN_NAMING", ColumnNaming.SNAKE_CASE
-    )
-    if type(column_naming) is not ColumnNaming:
-        raise TypeError(f"{record_type.__name__}.COLUMN_NAMING must be a ColumnNaming")
-
+    metadata = _metadata_for(record_type)
+    assert is_dataclass(record_type)  # guaranteed by @source_record
     prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
         record_type, "__prefilter__", None
     )
-    dataset_missing = _make_string_set(record_type, "MISSING")
 
     columns: dict[str, Column] = {}
     converters: dict[str, Converter] = {}
@@ -114,15 +180,13 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
         override: str | None = field.metadata.get("column")
         if override is not None:
             header = override
-        elif column_naming is ColumnNaming.CAPITALIZED:
+        elif metadata.column_naming is ColumnNaming.CAPITALIZED:
             header = " ".join(map(str.capitalize, field.name.split("_")))
         else:
             header = field.name
 
         # an explicit empty missing set on field level disables dataset-level missing values
-        missing: frozenset[str] | None = field.metadata.get("missing")
-        if missing is None:
-            missing = dataset_missing
+        missing: frozenset[str] = field.metadata.get("missing", metadata.missing)
         columns[field.name] = Column(header, optional, missing)
 
     def parse(row: Mapping[str, str]) -> T | Rejected:
@@ -160,19 +224,3 @@ def parser_for[T](record_type: type[T]) -> Callable[[Mapping[str, str]], T | Rej
     parse.__module__ = record_type.__module__
     parse.__annotations__["return"] = record_type | Rejected
     return parse
-
-
-def _make_string_set(record_type: type, attribute: str) -> frozenset[str]:
-    value: object = getattr(record_type, attribute, frozenset[str]())
-    if isinstance(value, str):
-        return frozenset({value})
-
-    error = f"{record_type.__name__}.{attribute} must be a str or set of strings"
-    if not isinstance(value, AbstractSet):
-        raise TypeError(error)
-    markers: set[str] = set()
-    for marker in cast(AbstractSet[object], value):
-        if not isinstance(marker, str):
-            raise TypeError(error)
-        markers.add(marker)
-    return frozenset(markers)

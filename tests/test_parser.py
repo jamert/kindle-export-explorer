@@ -1,8 +1,7 @@
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import FrozenInstanceError, dataclass, field
 from datetime import datetime
 from enum import StrEnum
-from typing import ClassVar
 
 import pytest
 
@@ -11,14 +10,14 @@ from kindle_export_explorer.parser import (
     Rejected,
     RejectionReason,
     col,
+    filename_pattern_for,
     parser_for,
+    source_record,
 )
 
 
-@dataclass
+@source_record(filename_pattern="Example", column_naming=ColumnNaming.CAPITALIZED)
 class ExampleRecord:
-    COLUMN_NAMING: ClassVar[ColumnNaming] = ColumnNaming.CAPITALIZED
-
     book_title: str
     identifier: str = field(metadata=col("ID"))
     notes: str | None = field(metadata=col(missing="unknown"))
@@ -33,18 +32,46 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     )
 
 
-def test_parser_for_rejects_plain_string_column_naming() -> None:
-    @dataclass
+def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> None:
+    @source_record(filename_pattern="Books")
     class Book:
-        COLUMN_NAMING: ClassVar[str] = "capitalized"
-        title: str
+        filename_pattern: str
 
-    with pytest.raises(TypeError, match=r"Book\.COLUMN_NAMING must be a ColumnNaming"):
-        parser_for(Book)
+    book = parser_for(Book)({"filename_pattern": "value"})
+    assert book == Book("value")
+    assert filename_pattern_for(Book) == "Books"
+    assert not hasattr(book, "__dict__")
+    pytest.raises(FrozenInstanceError, setattr, book, "filename_pattern", "other")
+
+
+def test_source_record_rejects_metadata_field_collision() -> None:
+    class Book:
+        _source_record_metadata: str
+
+    with pytest.raises(TypeError, match="_source_record_metadata is reserved"):
+        source_record(filename_pattern="Books")(Book)
+
+
+@pytest.mark.parametrize(
+    "option, value",
+    [
+        ("filename_pattern", ""),
+        ("filename_pattern", "  "),
+        ("filename_pattern", 42),
+        ("column_naming", "capitalized"),
+        ("missing", 42),
+        ("missing", ["unknown"]),
+        ("missing", {"unknown", 1}),
+    ],
+)
+def test_source_record_rejects_invalid_options(option: str, value: object) -> None:
+    options = {"filename_pattern": "Books", option: value}
+    with pytest.raises(TypeError, match=option):
+        source_record(**options)  # pyright: ignore[reportArgumentType]
 
 
 def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         pages: int
 
@@ -58,7 +85,7 @@ def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
 
 
 def test_blank_cells_are_not_implicitly_missing() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         title: str
         author: str | None
@@ -67,10 +94,8 @@ def test_blank_cells_are_not_implicitly_missing() -> None:
 
 
 def test_column_markers_replace_dataset_markers_including_blanks() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books", missing={"", "unknown"})
     class Book:
-        MISSING: ClassVar[frozenset[str]] = frozenset({"", "unknown"})
-
         title: str = field(metadata=col("Name"))
         author: str | None
         notes: str | None = field(metadata=col(missing="N/A"))
@@ -87,26 +112,20 @@ def test_column_markers_replace_dataset_markers_including_blanks() -> None:
     assert parse({"Name": " "}) == Rejected(RejectionReason.FILTER)
 
 
-@pytest.mark.parametrize("markers", [None, 42, ["unknown"], {"unknown", 1}])
-def test_parser_for_rejects_invalid_dataset_markers(markers: object) -> None:
+def test_undecorated_classes_are_not_source_records() -> None:
     @dataclass
     class Book:
-        MISSING: ClassVar[object] = markers
         title: str
 
-    with pytest.raises(
-        TypeError, match=r"Book\.MISSING must be a str or set of strings"
-    ):
-        parser_for(Book)
-
-
-def test_parser_for_rejects_non_dataclasses() -> None:
-    with pytest.raises(TypeError, match="expected a dataclass"):
-        parser_for(str)
+    for cls in (str, Book):
+        with pytest.raises(TypeError, match="@source_record"):
+            parser_for(cls)
+        with pytest.raises(TypeError, match="@source_record"):
+            filename_pattern_for(cls)
 
 
 def test_parser_for_rejects_unsupported_types_at_construction() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         price: float
 
@@ -115,7 +134,7 @@ def test_parser_for_rejects_unsupported_types_at_construction() -> None:
 
 
 def test_parser_for_rejects_ambiguous_unions() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         pages: str | int | None
 
@@ -124,7 +143,7 @@ def test_parser_for_rejects_ambiguous_unions() -> None:
 
 
 def test_missing_required_fields_filter_the_row() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         pages: int = field(metadata=col(missing={"", "unknown"}))
         title: str = field(metadata=col(missing={"", "N/A"}))
@@ -145,10 +164,8 @@ def test_missing_required_fields_filter_the_row() -> None:
 
 
 def test_optional_integer_markers_are_local_to_each_field() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books", missing="")
     class Book:
-        MISSING: ClassVar[str] = ""
-
         pages: int | None = field(
             metadata=col("Page Count", missing={"unknown", "N/A"})
         )
@@ -166,7 +183,7 @@ def test_optional_integer_markers_are_local_to_each_field() -> None:
 
 
 def test_optional_datetime_preserves_offsets_and_rejects_invalid_values() -> None:
-    @dataclass
+    @source_record(filename_pattern="Events")
     class Event:
         created_at: datetime | None = field(metadata=col(missing="unknown"))
 
@@ -184,7 +201,7 @@ def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> Non
     class Format(StrEnum):
         PRINT = "Print"
 
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         format: Format | None = field(metadata=col(missing="N/A"))
 
@@ -197,7 +214,7 @@ def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> Non
 
 
 def test_constructor_errors_are_not_conversion_rejections() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         pages: int | None
 
@@ -210,7 +227,7 @@ def test_constructor_errors_are_not_conversion_rejections() -> None:
 
 
 def test_parser_for_ignores_fields_excluded_from_init() -> None:
-    @dataclass
+    @source_record(filename_pattern="Books")
     class Book:
         title: str
         pages: int = field(init=False, default=0)
