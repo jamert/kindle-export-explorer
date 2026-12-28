@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from dataclasses import FrozenInstanceError, dataclass, field
 from datetime import datetime
 from enum import StrEnum
+from io import StringIO
 
 import pytest
 
@@ -38,6 +39,22 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     assert parse({"Book Title": "unknown", "ID": "1", "Notes": " unknown "}) == (
         ExampleRecord("unknown", "1", None)
     )
+
+
+def test_csv_parser_reads_records_and_rejections_in_order() -> None:
+    @source_record(filename_pattern="Books", missing="unknown")
+    class Book:
+        pages: int
+        title: str
+
+    stream = StringIO('pages,title\n42," A, B "\nunknown,Filtered\nbad,Invalid\n7\n')
+    assert list(parser_for(Book).read(stream)) == [
+        Book(42, "A, B"),
+        Rejected(RejectionReason.FILTER),
+        Rejected(RejectionReason.CONVERSION),
+        Book(7, ""),
+    ]
+    assert not stream.closed
 
 
 def test_kebab_case_respects_explicit_column_names() -> None:

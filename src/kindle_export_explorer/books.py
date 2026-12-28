@@ -1034,12 +1034,11 @@ class ExportFiles:
 
     def records[T](self, record_type: type[T]) -> Iterator[T]:
         """Yield accepted records from all matching CSV files, skipping rejected rows."""
-        parse = parser_for(record_type)
+        parser = parser_for(record_type)
         for path in self.source(record_type):
             try:
                 with path.open(encoding="utf-8-sig", newline="") as stream:
-                    for row in csv.DictReader(stream, restval=""):
-                        record = parse(row)
+                    for record in parser.read(stream):
                         if not isinstance(record, Rejected):
                             yield record
             except (OSError, UnicodeError, csv.Error) as exc:

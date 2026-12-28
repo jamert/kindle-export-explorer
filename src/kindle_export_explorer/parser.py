@@ -2,14 +2,15 @@
 Small internal framework for making parsers for source records.
 """
 
+import csv
 import dataclasses
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime
 from enum import StrEnum
 from types import NoneType, UnionType
-from typing import cast, dataclass_transform, get_args, get_type_hints
+from typing import TextIO, cast, dataclass_transform, get_args, get_type_hints
 
 __all__ = [
     "CSVParser",
@@ -49,6 +50,11 @@ class CSVParser[T]:
 
     def __call__(self, row: Mapping[str, str]) -> T | Rejected:
         return self.parse(row)
+
+    def read(self, stream: TextIO) -> Iterator[T | Rejected]:
+        """Yield one result per CSV row, including rejections."""
+        for row in csv.DictReader(stream, restval=""):
+            yield self(row)
 
 
 @dataclass(frozen=True, slots=True)
