@@ -152,7 +152,7 @@ Reading reconstruction remains source-preserving in `reading.py`:
 
 ```text
 DeviceReadingSessionRecord ──────────┐
-ReadingInsightsSessionRecord ────────┤
+ReadingInsightsSessionSourceRecord ──┤
 WhispersyncRecord ───────────────────┤
 ReadingActionContainerSourceRecord ──┼─> BookReading (grouped by CanonicalKey)
 AutoMarkAsReadRecord ────────────────┤

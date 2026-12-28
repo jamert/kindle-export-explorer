@@ -7,6 +7,7 @@ from click.testing import CliRunner
 
 from kindle_export_explorer import (
     ReadingActionContainerSourceRecord,
+    ReadingInsightsSessionSourceRecord,
     reconstruct_reading,
 )
 from kindle_export_explorer.cli import overview as overview_main
@@ -133,7 +134,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "BOOK000001",
                 "2024-01-01T10:00:00.500Z",
                 "2024-01-01T10:05:00Z",
-                "299500.0",
+                "299500",
                 "Book",
             ],
         ],
@@ -273,7 +274,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert device_summary.total_page_flips == 12
     assert device_summary.total_count == 1
     assert len(book.insights_sessions) == 1
-    assert book.insights_sessions[0].start == datetime(
+    session = book.insights_sessions[0]
+    assert isinstance(session, ReadingInsightsSessionSourceRecord)
+    assert session.start == datetime(
         2024,
         1,
         1,
@@ -339,10 +342,13 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert "device_family" not in output["device_sessions"][0]
     assert "device_serial_number" not in output["device_sessions"][0]
     assert "device_software_version" not in output["device_sessions"][0]
-    assert len(output["insights_sessions"]) == 1
-    assert "asin" not in output["insights_sessions"][0]
-    assert "product_name" not in output["insights_sessions"][0]
-    assert "reading_marketplace" not in output["insights_sessions"][0]
+    assert output["insights_sessions"] == [
+        {
+            "start": "2024-01-01T10:00:00.500000Z",
+            "end": "2024-01-01T10:05:00Z",
+            "total_reading_millis": 299500,
+        }
+    ]
     assert output["whispersync_record_summary"] == {
         "start": "2023-12-31T12:00:00Z",
         "end": "2024-01-02T13:00:00Z",

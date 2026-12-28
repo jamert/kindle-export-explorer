@@ -149,6 +149,14 @@ class ReadingActionContainerSourceRecord:
     entry_point: str
 
 
+@csv_source_record(filename_pattern="reading-insights-sessions_with_adjustments")
+class ReadingInsightsSessionSourceRecord:
+    asin: ASIN = field(metadata=col("ASIN", missing="Not Available"))
+    start: datetime = field(metadata=col("start_time"))
+    end: datetime = field(metadata=col("end_time"))
+    total_reading_millis: int = field(metadata=col("total_reading_milliseconds"))
+
+
 class ResourceType(StrEnum):
     KINDLE_EBOOK = "KindleEBook"
     KINDLE_EBOOK_SAMPLE = "KindleEBookSample"

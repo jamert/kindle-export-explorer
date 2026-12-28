@@ -20,14 +20,16 @@ from .books import (
     Series,
     reconstruct_books,
 )
-from .dataset import ReadingActionContainerSourceRecord
+from .dataset import (
+    ReadingActionContainerSourceRecord,
+    ReadingInsightsSessionSourceRecord,
+)
 from .export import ExportError
 from .reading import (
     AutoMarkAsReadRecord,
     BookReading,
     DeviceReadingSessionRecord,
     DeviceSessionsSummary,
-    ReadingInsightsSessionRecord,
     TitleCompletionRecord,
     WhispersyncRecord,
     WhispersyncRecordSummary,
@@ -57,7 +59,7 @@ __all__ = [
     "PrintBookRecord",
     "ReadStatus",
     "ReadingActionContainerSourceRecord",
-    "ReadingInsightsSessionRecord",
+    "ReadingInsightsSessionSourceRecord",
     "ResolutionError",
     "Series",
     "TitleCompletionRecord",

@@ -26,7 +26,6 @@ _OMITTED_RECORD_FIELDS = {
     "product_name",
     "preferred_marketplace",
     "purchased_marketplace",
-    "reading_marketplace",
     "third_party_device",
 }
 

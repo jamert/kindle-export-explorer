@@ -9,7 +9,10 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .books import CanonicalKey, CanonicalKeyPredicate, clean
-from .dataset import ReadingActionContainerSourceRecord
+from .dataset import (
+    ReadingActionContainerSourceRecord,
+    ReadingInsightsSessionSourceRecord,
+)
 from .export import ExportError, ExportFiles, ExportPath
 
 # Per-book reading record collection
@@ -38,7 +41,7 @@ class BookReading:
     device_sessions: list[DeviceReadingSessionRecord] = field(
         default_factory=lambda: [],
     )
-    insights_sessions: list[ReadingInsightsSessionRecord] = field(
+    insights_sessions: list[ReadingInsightsSessionSourceRecord] = field(
         default_factory=lambda: [],
     )
     whispersync_records: list[WhispersyncRecord] = field(default_factory=lambda: [])
@@ -135,17 +138,6 @@ class DeviceReadingSessionRecord:
 
 
 @dataclass(frozen=True)
-class ReadingInsightsSessionRecord:
-    asin: str
-    start: datetime | None
-    end: datetime | None
-    total_reading_millis: int | None
-    product_name: str
-    reading_marketplace: str
-    personal_document_id: str
-
-
-@dataclass(frozen=True)
 class WhispersyncRecord:
     asin: str
     non_asin: str
@@ -189,7 +181,7 @@ class ReadingSourceCatalog:
     def add_device_session(self, record: DeviceReadingSessionRecord) -> None:
         self._for_asin(record.asin).device_sessions.append(record)
 
-    def add_insights_session(self, record: ReadingInsightsSessionRecord) -> None:
+    def add_insights_session(self, record: ReadingInsightsSessionSourceRecord) -> None:
         self._for_asin(record.asin).insights_sessions.append(record)
 
     def add_whispersync(
@@ -276,26 +268,10 @@ def _assemble_reading_records(
             ),
         )
 
-    paths = files.named("reading-insights-sessions_with_adjustments")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_asin_selected(row, "ASIN", predicate),
-    ):
-        asin = clean(row.get("ASIN"))
-        if not asin:
-            continue
-        catalog.add_insights_session(
-            ReadingInsightsSessionRecord(
-                asin=asin,
-                start=_parse_timestamp(row.get("start_time")),
-                end=_parse_timestamp(row.get("end_time")),
-                total_reading_millis=_parse_int(row.get("total_reading_milliseconds")),
-                product_name=clean(row.get("product_name")),
-                reading_marketplace=clean(row.get("reading_marketplace")),
-                personal_document_id=clean(row.get("personal_document_id")),
-            ),
-        )
+    recognized |= bool(files.source(ReadingInsightsSessionSourceRecord))
+    for record in files.records(ReadingInsightsSessionSourceRecord):
+        if predicate(CanonicalKey(asin=record.asin)):
+            catalog.add_insights_session(record)
 
     paths = files.named("whispersync")
     recognized |= bool(paths)

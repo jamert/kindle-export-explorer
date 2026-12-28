@@ -17,6 +17,7 @@ from kindle_export_explorer.dataset import (
     OriginType,
     OwnershipType,
     ReadingActionContainerSourceRecord,
+    ReadingInsightsSessionSourceRecord,
     ResourceType,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
@@ -285,6 +286,32 @@ def test_reading_action_container_maps_creation_and_missing_display_end() -> Non
 
 def test_reading_action_container_filters_unavailable_asin() -> None:
     parse = csv_parser_for(ReadingActionContainerSourceRecord)
+    assert parse({"ASIN": "Not Available"}) == Rejected(RejectionReason.FILTER)
+
+
+def test_reading_insights_session_preserves_zero_duration_and_fractional_seconds() -> (
+    None
+):
+    parse = csv_parser_for(ReadingInsightsSessionSourceRecord)
+    record = parse(
+        {
+            "ASIN": "BOOK000001",
+            "start_time": "2024-01-01T10:00:00.500Z",
+            "end_time": "2024-01-01T10:00:00.500Z",
+            "total_reading_milliseconds": "0",
+        }
+    )
+    timestamp = datetime(2024, 1, 1, 10, 0, 0, 500000, tzinfo=UTC)
+    assert record == ReadingInsightsSessionSourceRecord(
+        asin=ASIN("BOOK000001"),
+        start=timestamp,
+        end=timestamp,
+        total_reading_millis=0,
+    )
+
+
+def test_reading_insights_session_filters_unavailable_asin() -> None:
+    parse = csv_parser_for(ReadingInsightsSessionSourceRecord)
     assert parse({"ASIN": "Not Available"}) == Rejected(RejectionReason.FILTER)
 
 
