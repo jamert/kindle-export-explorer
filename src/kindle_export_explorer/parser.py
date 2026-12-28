@@ -15,8 +15,10 @@ __all__ = [
     "ColumnNaming",
     "Rejected",
     "RejectionReason",
+    "SourceFormat",
     "col",
     "filename_pattern_for",
+    "format_for",
     "is_source_record",
     "parser_for",
     "source_record",
@@ -36,9 +38,15 @@ class ColumnNaming(StrEnum):
     KEBAB_CASE = "kebab_case"
 
 
+class SourceFormat(StrEnum):
+    CSV = ".csv"
+    JSON = ".json"
+
+
 @dataclass(frozen=True, slots=True)
 class SourceRecordMetadata:
     filename_pattern: str
+    format: SourceFormat
     parser: RecordParser[object]
 
 
@@ -72,9 +80,12 @@ def source_record[T](
         if METADATA_ATTR in vars(record_type):
             raise TypeError(f"{METADATA_ATTR} is reserved by @source_record")
         parser = _build_parser(record_type, column_naming, missing_markers)
-        setattr(
-            record_type, METADATA_ATTR, SourceRecordMetadata(filename_pattern, parser)
+        metadata = SourceRecordMetadata(
+            filename_pattern=filename_pattern,
+            format=SourceFormat.CSV,
+            parser=parser,
         )
+        setattr(record_type, METADATA_ATTR, metadata)
         return record_type
 
     return decorate
@@ -100,6 +111,11 @@ def _make_string_set(value: object) -> frozenset[str]:
 def filename_pattern_for(record_type: type) -> str:
     """Return the case-insensitive filename fragment for a source record."""
     return _metadata_for(record_type).filename_pattern
+
+
+def format_for(record_type: type) -> SourceFormat:
+    """Return the source format for a declared record."""
+    return _metadata_for(record_type).format
 
 
 def parser_for[T](record_type: type[T]) -> RecordParser[T]:

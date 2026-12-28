@@ -9,8 +9,10 @@ from kindle_export_explorer.parser import (
     ColumnNaming,
     Rejected,
     RejectionReason,
+    SourceFormat,
     col,
     filename_pattern_for,
+    format_for,
     is_source_record,
     parser_for,
     source_record,
@@ -57,6 +59,7 @@ def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> N
     book = parser_for(Book)({"filename_pattern": "value"})
     assert book == Book("value")
     assert filename_pattern_for(Book) == "Books"
+    assert format_for(Book) is SourceFormat.CSV
     assert not hasattr(book, "__dict__")
     pytest.raises(FrozenInstanceError, setattr, book, "filename_pattern", "other")
 
@@ -143,6 +146,8 @@ def test_undecorated_classes_are_not_source_records() -> None:
             parser_for(cls)
         with pytest.raises(TypeError, match="@source_record"):
             filename_pattern_for(cls)
+        with pytest.raises(TypeError, match="@source_record"):
+            format_for(cls)
 
 
 def test_source_record_rejects_unsupported_types_at_decoration() -> None:
