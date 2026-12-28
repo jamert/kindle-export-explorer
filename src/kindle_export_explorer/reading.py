@@ -9,6 +9,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from .books import CanonicalKey, CanonicalKeyPredicate, clean
+from .dataset import ReadingActionContainerSourceRecord
 from .export import ExportError, ExportFiles, ExportPath
 
 # Per-book reading record collection
@@ -41,7 +42,7 @@ class BookReading:
         default_factory=lambda: [],
     )
     whispersync_records: list[WhispersyncRecord] = field(default_factory=lambda: [])
-    reading_action_containers: list[ReadingActionContainerRecord] = field(
+    reading_action_containers: list[ReadingActionContainerSourceRecord] = field(
         default_factory=lambda: [],
     )
     auto_mark_as_read_records: list[AutoMarkAsReadRecord] = field(
@@ -159,20 +160,6 @@ class WhispersyncRecord:
 
 
 @dataclass(frozen=True)
-class ReadingActionContainerRecord:
-    asin: str
-    created_at: datetime | None
-    display_start: datetime | None
-    display_end: datetime | None
-    reading_action_display: str
-    entry_point: str
-    book_format: str
-    country: str
-    device_family: str
-    preferred_marketplace: str
-
-
-@dataclass(frozen=True)
 class AutoMarkAsReadRecord:
     asin: str
     created_at: datetime | None
@@ -214,7 +201,7 @@ class ReadingSourceCatalog:
 
     def add_reading_action_container(
         self,
-        record: ReadingActionContainerRecord,
+        record: ReadingActionContainerSourceRecord,
     ) -> None:
         self._for_asin(record.asin).reading_action_containers.append(record)
 
@@ -338,29 +325,10 @@ def _assemble_reading_records(
             ),
         )
 
-    paths = files.named("ReadingActionsContainers")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_asin_selected(row, "ASIN", predicate),
-    ):
-        asin = clean(row.get("ASIN"))
-        if not asin:
-            continue
-        catalog.add_reading_action_container(
-            ReadingActionContainerRecord(
-                asin=asin,
-                created_at=_parse_timestamp(row.get("created_timestamp")),
-                display_start=_parse_timestamp(row.get("display_start")),
-                display_end=_parse_timestamp(row.get("display_end")),
-                reading_action_display=clean(row.get("reading_action_display")),
-                entry_point=clean(row.get("entry_point")),
-                book_format=clean(row.get("book_format")),
-                country=clean(row.get("country")),
-                device_family=clean(row.get("device_family")),
-                preferred_marketplace=clean(row.get("preferred_marketplace")),
-            ),
-        )
+    recognized |= bool(files.source(ReadingActionContainerSourceRecord))
+    for record in files.records(ReadingActionContainerSourceRecord):
+        if predicate(CanonicalKey(asin=record.asin)):
+            catalog.add_reading_action_container(record)
 
     paths = files.named("autoMarkAsRead")
     recognized |= bool(paths)

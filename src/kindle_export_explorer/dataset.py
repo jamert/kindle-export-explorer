@@ -139,6 +139,16 @@ class CollectionRightsDatastoreSourceRecord:
     series_product_name: str
 
 
+@csv_source_record(filename_pattern="ReadingActionsContainers")
+class ReadingActionContainerSourceRecord:
+    asin: ASIN = field(metadata=col("ASIN", missing="Not Available"))
+    created_at: datetime = field(metadata=col("created_timestamp"))
+    display_start: datetime
+    display_end: datetime | None = field(metadata=col(missing="1970-01-01T00:00:00Z"))
+    reading_action_display: str
+    entry_point: str
+
+
 class ResourceType(StrEnum):
     KINDLE_EBOOK = "KindleEBook"
     KINDLE_EBOOK_SAMPLE = "KindleEBookSample"

@@ -5,7 +5,10 @@ from pathlib import Path
 
 from click.testing import CliRunner
 
-from kindle_export_explorer import reconstruct_reading
+from kindle_export_explorer import (
+    ReadingActionContainerSourceRecord,
+    reconstruct_reading,
+)
 from kindle_export_explorer.cli import overview as overview_main
 from kindle_export_explorer.cli import reading as reading_main
 
@@ -298,7 +301,10 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     )
     assert book.whispersync_record_summary.dates_unique == 2
     assert len(book.reading_action_containers) == 1
-    assert book.reading_action_containers[0].entry_point == "Reach end of book"
+    action = book.reading_action_containers[0]
+    assert isinstance(action, ReadingActionContainerSourceRecord)
+    assert action.entry_point == "Reach end of book"
+    assert action.display_end == datetime(2024, 1, 1, 10, 5, 3, tzinfo=UTC)
     assert len(book.auto_mark_as_read_records) == 1
     assert len(book.completion_records) == 1
     assert book.completion_records[0].completed_on == date(2024, 1, 1)
@@ -346,6 +352,15 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert "asin" not in output["whispersync_records"][0]
     assert "non_asin" not in output["whispersync_records"][0]
     assert "third_party_device" not in output["whispersync_records"][0]
+    assert output["reading_action_containers"] == [
+        {
+            "created_at": "2024-01-01T10:05:03Z",
+            "display_start": "2024-01-01T10:05:00Z",
+            "display_end": "2024-01-01T10:05:03Z",
+            "reading_action_display": "Before you go BSE",
+            "entry_point": "Reach end of book",
+        }
+    ]
     assert output["completion_records"][0]["completed_on"] == "2024-01-01"
     assert "product_name" not in output["completion_records"][0]
     assert "personal_document_id" not in output["completion_records"][0]

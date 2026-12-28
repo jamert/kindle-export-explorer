@@ -151,12 +151,12 @@ values to CLI book output by `CanonicalKey`.
 Reading reconstruction remains source-preserving in `reading.py`:
 
 ```text
-DeviceReadingSessionRecord ─────┐
-ReadingInsightsSessionRecord ───┤
-WhispersyncRecord ──────────────┤
-ReadingActionContainerRecord ───┼─> BookReading (grouped by CanonicalKey)
-AutoMarkAsReadRecord ───────────┤
-TitleCompletionRecord ──────────┘
+DeviceReadingSessionRecord ──────────┐
+ReadingInsightsSessionRecord ────────┤
+WhispersyncRecord ───────────────────┤
+ReadingActionContainerSourceRecord ──┼─> BookReading (grouped by CanonicalKey)
+AutoMarkAsReadRecord ────────────────┤
+TitleCompletionRecord ───────────────┘
 ```
 
 `BookReading` has one list per source record type. It does not yet expose a canonical

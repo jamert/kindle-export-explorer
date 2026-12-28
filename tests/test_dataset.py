@@ -16,6 +16,7 @@ from kindle_export_explorer.dataset import (
     DocumentMetadataSourceRecord,
     OriginType,
     OwnershipType,
+    ReadingActionContainerSourceRecord,
     ResourceType,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
@@ -258,6 +259,33 @@ def test_collection_rights_datastore_filters_series(
     parse = csv_parser_for(CollectionRightsDatastoreSourceRecord)
     result = parse({"record-type": record_type, "item-ASIN": item_asin})
     assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_reading_action_container_maps_creation_and_missing_display_end() -> None:
+    parse = csv_parser_for(ReadingActionContainerSourceRecord)
+    record = parse(
+        {
+            "ASIN": "BOOK000001",
+            "created_timestamp": "2024-01-01T10:05:03Z",
+            "display_start": "2024-01-01T10:05:00Z",
+            "display_end": "1970-01-01T00:00:00Z",
+            "reading_action_display": "About this book BSE",
+            "entry_point": "Open the book",
+        }
+    )
+    assert record == ReadingActionContainerSourceRecord(
+        asin=ASIN("BOOK000001"),
+        created_at=datetime(2024, 1, 1, 10, 5, 3, tzinfo=UTC),
+        display_start=datetime(2024, 1, 1, 10, 5, tzinfo=UTC),
+        display_end=None,
+        reading_action_display="About this book BSE",
+        entry_point="Open the book",
+    )
+
+
+def test_reading_action_container_filters_unavailable_asin() -> None:
+    parse = csv_parser_for(ReadingActionContainerSourceRecord)
+    assert parse({"ASIN": "Not Available"}) == Rejected(RejectionReason.FILTER)
 
 
 def test_digital_ownership_uses_first_download_and_first_content_consumption() -> None:
