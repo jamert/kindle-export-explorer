@@ -21,12 +21,11 @@ __all__ = [
     "RecordParser",
     "Rejected",
     "RejectionReason",
-    "SourceFormat",
     "col",
     "filename_pattern_for",
-    "format_for",
     "is_source_record",
     "parser_for",
+    "register_source_record",
     "source_record",
 ]
 
@@ -41,11 +40,6 @@ class ColumnNaming(StrEnum):
     CAPITALIZED = "capitalized"
     PASCAL_CASE = "pascal_case"
     KEBAB_CASE = "kebab_case"
-
-
-class SourceFormat(StrEnum):
-    CSV = ".csv"
-    JSON = ".json"
 
 
 class RecordParser[T](Protocol):
@@ -100,13 +94,40 @@ class JSONParser[T]:
 
 
 @dataclass(frozen=True, slots=True)
+class FilenamePattern:
+    fragment: str
+    suffix: str
+
+
+@dataclass(frozen=True, slots=True)
 class SourceRecordMetadata[T]:
-    filename_pattern: str
-    format: SourceFormat
+    filename_pattern: FilenamePattern
     parser: RecordParser[T]
 
 
 METADATA_ATTR = "_source_record_metadata"
+
+
+def register_source_record[T](
+    record_type: type[T], *, filename_pattern: str, parser: RecordParser[T]
+) -> None:
+    """Attach a CSV or JSON parser to an existing dataclass exactly once."""
+    if type(filename_pattern) is not str or not filename_pattern.strip():
+        raise TypeError("filename_pattern must be a non-empty string")
+    _validate_record_type(record_type)
+
+    if isinstance(parser, CSVParser):
+        suffix = ".csv"
+    elif isinstance(parser, JSONParser):
+        suffix = ".json"
+    else:
+        raise TypeError(f"Unsupported parser: {type(parser).__name__}")
+
+    metadata = SourceRecordMetadata(
+        filename_pattern=FilenamePattern(fragment=filename_pattern, suffix=suffix),
+        parser=parser,
+    )
+    setattr(record_type, METADATA_ATTR, metadata)
 
 
 @dataclass_transform(frozen_default=True, field_specifiers=(dataclasses.field,))
@@ -124,8 +145,6 @@ def source_record[T](
     No missing markers are implicit. Include "" in missing to treat blanks as missing.
     The parser is built once, when the record is decorated.
     """
-    if type(filename_pattern) is not str or not filename_pattern.strip():
-        raise TypeError("filename_pattern must be a non-empty string")
     if type(column_naming) is not ColumnNaming:
         raise TypeError("column_naming must be a ColumnNaming")
 
@@ -133,18 +152,24 @@ def source_record[T](
 
     def decorate(cls: type[T]) -> type[T]:
         record_type = dataclass(frozen=True, slots=True)(cls)
-        if METADATA_ATTR in vars(record_type):
-            raise TypeError(f"{METADATA_ATTR} is reserved by @source_record")
         parser = _build_parser(record_type, column_naming, missing_markers)
-        metadata = SourceRecordMetadata(
-            filename_pattern=filename_pattern,
-            format=SourceFormat.CSV,
-            parser=parser,
+        register_source_record(
+            record_type, filename_pattern=filename_pattern, parser=parser
         )
-        setattr(record_type, METADATA_ATTR, metadata)
         return record_type
 
     return decorate
+
+
+def _validate_record_type(record_type: object) -> None:
+    if not isinstance(record_type, type) or not is_dataclass(record_type):
+        raise TypeError("record_type must be a dataclass type")
+    if is_source_record(record_type):
+        raise TypeError(f"{record_type.__name__} is already registered")
+    if METADATA_ATTR in vars(record_type) or any(
+        field.name == METADATA_ATTR for field in fields(record_type)
+    ):
+        raise TypeError(f"{METADATA_ATTR} is reserved for source record metadata")
 
 
 def _make_string_set(value: object) -> frozenset[str]:
@@ -164,40 +189,26 @@ def _make_string_set(value: object) -> frozenset[str]:
     return frozenset(markers)
 
 
-@dataclass(frozen=True, slots=True)
-class FilenamePattern:
-    fragment: str
-    suffix: str
-
-
 def filename_pattern_for(record_type: type[object]) -> FilenamePattern:
     """Return the filename fragment and suffix for a source record."""
-    metadata = _metadata_for(record_type)
-    return FilenamePattern(
-        fragment=metadata.filename_pattern, suffix=metadata.format.value
-    )
-
-
-def format_for(record_type: type) -> SourceFormat:
-    """Return the source format for a declared record."""
-    return _metadata_for(record_type).format
+    return _metadata_for(record_type).filename_pattern
 
 
 def parser_for[T](record_type: type[T]) -> RecordParser[T]:
-    """Return the parser built by @source_record for this record type."""
+    """Return the parser registered for this record type."""
     return _metadata_for(record_type).parser
 
 
 def is_source_record(record_type: type) -> bool:
-    """Return whether the class itself was decorated with @source_record."""
+    """Return whether the class itself is registered as a source record."""
     return isinstance(vars(record_type).get(METADATA_ATTR), SourceRecordMetadata)
 
 
 def _metadata_for[T](record_type: type[T]) -> SourceRecordMetadata[T]:
     metadata: object = vars(record_type).get(METADATA_ATTR)
     if not isinstance(metadata, SourceRecordMetadata):
-        raise TypeError(f"{record_type.__name__} must be decorated with @source_record")
-    # The decorator stores a parser built for exactly this class.
+        raise TypeError(f"{record_type.__name__} is not a registered source record")
+    # Registration pairs the parser with this record type.
     return cast("SourceRecordMetadata[T]", metadata)
 
 

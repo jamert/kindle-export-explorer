@@ -1,26 +1,27 @@
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from dataclasses import FrozenInstanceError, dataclass, field
 from datetime import datetime
 from enum import StrEnum
 from io import StringIO
+from typing import TextIO
 
 import pytest
 
 from kindle_export_explorer.parser import (
     ColumnNaming,
+    CSVParser,
     FilenamePattern,
     JSONParser,
     Rejected,
     RejectionReason,
-    SourceFormat,
     col,
     filename_pattern_for,
-    format_for,
     is_source_record,
     parser_for,
+    register_source_record,
     source_record,
 )
-from tests.parser_helpers import csv_parser_for
+from tests.parser_helpers import csv_parser_for, json_parser_for
 
 
 @source_record(filename_pattern="Example", column_naming=ColumnNaming.CAPITALIZED)
@@ -33,6 +34,85 @@ class ExampleRecord:
 def test_parser_for_reuses_the_parser_attached_by_source_record() -> None:
     assert is_source_record(ExampleRecord)
     assert parser_for(ExampleRecord) is parser_for(ExampleRecord)
+
+
+def test_register_source_record_attaches_a_handwritten_csv_parser() -> None:
+    @dataclass
+    class Book:
+        title: str
+
+    parser = CSVParser(lambda row: Book(row["Name"]))
+    register_source_record(Book, filename_pattern="Books", parser=parser)
+
+    assert is_source_record(Book)
+    assert filename_pattern_for(Book) == FilenamePattern("Books", ".csv")
+    assert csv_parser_for(Book) is parser
+    assert list(parser_for(Book).read(StringIO("Name\nTitle\n"))) == [Book("Title")]
+
+
+def test_register_source_record_attaches_a_json_parser() -> None:
+    @dataclass(frozen=True, slots=True)
+    class Book:
+        title: str
+
+    parser = JSONParser(lambda source: Book(str(source["name"])))
+    register_source_record(Book, filename_pattern="Catalog", parser=parser)
+
+    assert is_source_record(Book)
+    assert filename_pattern_for(Book) == FilenamePattern("Catalog", ".json")
+    assert json_parser_for(Book) is parser
+    assert list(parser_for(Book).read(StringIO('{"name": "Title"}'))) == [Book("Title")]
+
+
+def test_register_source_record_preserves_existing_registration() -> None:
+    @source_record(filename_pattern="Books")
+    class Book:
+        title: str
+
+    original = parser_for(Book)
+    with pytest.raises(TypeError, match="already registered"):
+        register_source_record(
+            Book, filename_pattern="Other", parser=JSONParser(lambda _: Book("Other"))
+        )
+    assert parser_for(Book) is original
+    assert filename_pattern_for(Book) == FilenamePattern("Books", ".csv")
+
+
+def test_register_source_record_requires_a_dataclass() -> None:
+    class Book:
+        pass
+
+    with pytest.raises(TypeError, match="dataclass"):
+        register_source_record(
+            Book, filename_pattern="Books", parser=JSONParser(lambda _: Book())
+        )
+    assert not is_source_record(Book)
+
+
+def test_register_source_record_rejects_unknown_parser_formats() -> None:
+    @dataclass
+    class Book:
+        pass
+
+    class OtherParser:
+        def read(self, stream: TextIO) -> Iterator[Book]:
+            yield Book()
+
+    with pytest.raises(TypeError, match="Unsupported parser: OtherParser"):
+        register_source_record(Book, filename_pattern="Books", parser=OtherParser())
+    assert not is_source_record(Book)
+
+
+def test_register_source_record_rejects_blank_filename_pattern() -> None:
+    @dataclass
+    class Book:
+        pass
+
+    with pytest.raises(TypeError, match="filename_pattern"):
+        register_source_record(
+            Book, filename_pattern="  ", parser=JSONParser(lambda _: Book())
+        )
+    assert not is_source_record(Book)
 
 
 def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
@@ -119,7 +199,6 @@ def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> N
     assert filename_pattern_for(Book) == FilenamePattern(
         fragment="Books", suffix=".csv"
     )
-    assert format_for(Book) is SourceFormat.CSV
     assert not hasattr(book, "__dict__")
     pytest.raises(FrozenInstanceError, setattr, book, "filename_pattern", "other")
 
@@ -145,9 +224,12 @@ def test_source_record_rejects_metadata_field_collision() -> None:
     ],
 )
 def test_source_record_rejects_invalid_options(option: str, value: object) -> None:
+    class Book:
+        title: str
+
     options = {"filename_pattern": "Books", option: value}
     with pytest.raises(TypeError, match=option):
-        source_record(**options)  # pyright: ignore[reportArgumentType]
+        source_record(**options)(Book)  # pyright: ignore[reportArgumentType]
 
 
 def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
@@ -192,7 +274,7 @@ def test_column_markers_replace_dataset_markers_including_blanks() -> None:
     assert parse({"Name": " "}) == Rejected(RejectionReason.FILTER)
 
 
-def test_undecorated_classes_are_not_source_records() -> None:
+def test_unregistered_classes_are_not_source_records() -> None:
     @dataclass
     class Book:
         title: str
@@ -202,12 +284,10 @@ def test_undecorated_classes_are_not_source_records() -> None:
 
     for cls in (str, Book, DerivedRecord):
         assert not is_source_record(cls)
-        with pytest.raises(TypeError, match="@source_record"):
+        with pytest.raises(TypeError, match="not a registered source record"):
             parser_for(cls)
-        with pytest.raises(TypeError, match="@source_record"):
+        with pytest.raises(TypeError, match="not a registered source record"):
             filename_pattern_for(cls)
-        with pytest.raises(TypeError, match="@source_record"):
-            format_for(cls)
 
 
 def test_source_record_rejects_unsupported_types_at_decoration() -> None:

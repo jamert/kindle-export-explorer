@@ -1034,7 +1034,7 @@ class ExportFiles:
         return self.named(pattern.fragment, pattern.suffix)
 
     def records[T](self, record_type: type[T]) -> Iterator[T]:
-        """Yield accepted records from all matching CSV files, skipping rejected rows."""
+        """Yield accepted records from all matching files."""
         parser = parser_for(record_type)
         for path in self.source(record_type):
             try:

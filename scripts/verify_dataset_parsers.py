@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Verify parsed records in the CSV datasets under KINDLE_EXPORT_PATH.
+"""Verify parsed records in the datasets under KINDLE_EXPORT_PATH.
 
-Discovery finds classes decorated with ``@source_record`` in the dataset module
-and matches CSV filenames against each record's ``filename_pattern``.
+Discovery finds registered source records in the dataset module and matches
+files against each record's filename fragment and suffix.
 """
 
 import csv
@@ -63,29 +63,43 @@ def declared_records() -> Iterator[type[object]]:
     >>> from tempfile import TemporaryDirectory
     >>> from types import ModuleType
     >>> from unittest.mock import patch
-    >>> from kindle_export_explorer.parser import source_record
+    >>> from dataclasses import dataclass
+    >>> from kindle_export_explorer.parser import register_source_record, source_record
     >>> @source_record(filename_pattern="reading-sessions")
     ... class Session:
     ...     pages: int
+    >>> @dataclass
+    ... class Summary:
+    ...     total: int
+    >>> register_source_record(
+    ...     Summary, filename_pattern="reading-sessions",
+    ...     parser=JSONParser(lambda source: Summary(source["total"])),
+    ... )
     >>> @source_record(filename_pattern="unrelated")
     ... class Imported:
     ...     __module__ = "other_dataset"
     ...     pages: int
     >>> synthetic = ModuleType(__name__)
     >>> synthetic.Session = synthetic.SessionAlias = Session
+    >>> synthetic.Summary = Summary
     >>> synthetic.Imported = Imported
     >>> synthetic.TemporaryDirectory = TemporaryDirectory
     >>> with patch(f"{__name__}.dataset", synthetic):
     ...     record_types = list(declared_records())
-    >>> record_types == [Session]
+    >>> record_types == [Session, Summary]
     True
     >>> with TemporaryDirectory() as tmp:
     ...     root = Path(tmp)
     ...     for name in ("Kindle.Reading-Sessions.1.csv", "reading-sessions.2.csv"):
     ...         _ = (root / name).write_text("pages\n42\n")
     ...     _ = (root / "Session.csv").write_text("pages\ninvalid\n")
-    ...     verify_dataset(ExportFiles(root), Session)
+    ...     _ = (root / "reading-sessions.json").write_text('{"total": 84}')
+    ...     files = ExportFiles(root)
+    ...     for record_type in record_types:
+    ...         verify_dataset(files, record_type)
     reading-sessions: 2 checked / 2 passed / 0 filtered / 0 failed
+    True
+    reading-sessions: 1 checked / 1 passed / 0 filtered / 0 failed
     True
     """
     seen: set[type] = set()
