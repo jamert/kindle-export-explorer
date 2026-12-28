@@ -603,8 +603,7 @@ class BookMetadata:
     _title_rank: int = field(default=-1, repr=False)
     _series_rank: int = field(default=-1, repr=False)
 
-    def set_title(self, value: object, rank: int) -> None:
-        title = clean(value)
+    def set_title(self, title: str, rank: int) -> None:
         if title and rank >= self._title_rank:
             self.title = title
             self._title_rank = rank
@@ -728,25 +727,25 @@ class SourceRecordCatalog:
                 metadata.sortable_author = record.sortable_author_name
             if record.marketplace:
                 metadata.marketplaces.add(record.marketplace)
-            series_title, series_asin = split_series_title_and_asin(record.series_title)
-            metadata.set_series(
-                series_title, record.position_in_collection, 50, series_asin
-            )
+            if record.series_title:
+                series_title, series_asin = split_series_title_and_asin(
+                    record.series_title
+                )
+                metadata.set_series(
+                    series_title, record.position_in_collection, 50, series_asin
+                )
 
     def kindle(
         self,
-        asin: object,
+        asin: dataset.ASIN,
         *,
-        title: object = "",
+        title: str = "",
         sample: bool = False,
         create: bool = True,
     ) -> KindleBookRecord | None:
-        asin_value = _clean_identifier(asin)
-        if not asin_value or not self._selector.source_key(
-            CanonicalKey(asin=asin_value)
-        ):
+        if not self._selector.source_key(CanonicalKey(asin=asin)):
             return None
-        key = (asin_value, sample)
+        key = (asin, sample)
         if create:
             self._known_kindle.add(key)
         if not self._selector.collects_kindle():
@@ -754,8 +753,8 @@ class SourceRecordCatalog:
         record = self._kindle.get(key)
         if record is None and create:
             record = KindleBookRecord(
-                asin=asin_value,
-                metadata=BookMetadata(title=clean(title)),
+                asin=asin,
+                metadata=BookMetadata(title=title),
                 sample=sample,
             )
             self._kindle[key] = record
@@ -763,43 +762,37 @@ class SourceRecordCatalog:
 
     def printed(
         self,
-        asin: object,
+        asin: dataset.ASIN,
         *,
-        title: object = "",
+        title: str = "",
         create: bool = True,
     ) -> PrintBookRecord | None:
-        asin_value = _clean_identifier(asin)
-        if (
-            not asin_value
-            or not self._selector.collects_print()
-            or not self._selector.source_key(CanonicalKey(asin=asin_value))
+        if not self._selector.collects_print() or not self._selector.source_key(
+            CanonicalKey(asin=asin)
         ):
             return None
-        record = self._print.get(asin_value)
+        record = self._print.get(asin)
         if record is None and create:
             record = PrintBookRecord(
-                asin=asin_value,
-                metadata=BookMetadata(title=clean(title)),
+                asin=asin,
+                metadata=BookMetadata(title=title),
             )
-            self._print[asin_value] = record
+            self._print[asin] = record
         return record
 
-    def document(self, document_id: object) -> DocumentRecord | None:
-        document_value = _clean_identifier(document_id)
-        if (
-            not document_value
-            or not self._selector.collects_kindle()
-            or not self._selector.source_key(CanonicalKey(document_id=document_value))
+    def document(self, document_id: str) -> DocumentRecord | None:
+        if not self._selector.collects_kindle() or not self._selector.source_key(
+            CanonicalKey(document_id=document_id)
         ):
             return None
-        record = self._documents.get(document_value)
+        record = self._documents.get(document_id)
         if record is None:
-            record = DocumentRecord(document_id=document_value)
-            self._documents[document_value] = record
+            record = DocumentRecord(document_id=document_id)
+            self._documents[document_id] = record
         return record
 
-    def has_kindle(self, asin: object, *, sample: bool) -> bool:
-        return (_clean_identifier(asin), sample) in self._known_kindle
+    def has_kindle(self, asin: dataset.ASIN, *, sample: bool) -> bool:
+        return (asin, sample) in self._known_kindle
 
     def retain_visible_kindle(self) -> None:
         """Discard groups which cannot produce output before reading join tables."""
@@ -818,14 +811,13 @@ class SourceRecordCatalog:
             if self._selector.joined_document(record)
         }
 
-    def records_for_asin(self, asin: object) -> list[AsinBookRecord]:
-        asin_value = _clean_identifier(asin)
+    def records_for_asin(self, asin: dataset.ASIN) -> list[AsinBookRecord]:
         records: list[AsinBookRecord] = [
             record
             for (record_asin, _), record in self._kindle.items()
-            if record_asin == asin_value
+            if record_asin == asin
         ]
-        printed = self._print.get(asin_value)
+        printed = self._print.get(asin)
         if printed is not None:
             records.append(printed)
         return records
@@ -844,12 +836,6 @@ class SourceRecordCatalog:
 
 
 # Parsing and export-format details
-
-
-def clean(value: object) -> str:
-    text = "" if value is None else str(value).strip()
-    missing = ("not available", "not applicable", "null", "none")
-    return "" if text.casefold() in missing else text
 
 
 def _joined(values: Iterable[str]) -> str:
@@ -885,17 +871,11 @@ def _select_marketplace(key: str, values: set[str]) -> str:
     return preferred
 
 
-def _clean_identifier(value: object) -> str:
-    result = clean(value)
-    return "" if result.casefold() == "invalid-asin" else result
-
-
 _SERIES_TITLE_WITH_ASIN = re.compile(r"^(?P<title>.+?)\s+(?P<asin>B[0-9A-Z]{9})$")
 
 
-def split_series_title_and_asin(value: object) -> tuple[str, str | None]:
+def split_series_title_and_asin(title: str) -> tuple[str, str | None]:
     """Split the ULI encoding ``<series title> <series ASIN>`` when present."""
-    title = clean(value)
     match = _SERIES_TITLE_WITH_ASIN.fullmatch(title)
     if match is None:
         return title, None

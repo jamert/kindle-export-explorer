@@ -148,7 +148,7 @@ class AcquisitionCatalog:
 
     def add_document(self, record: DocumentMetadataSourceRecord) -> None:
         key = CanonicalKey(document_id=record.document_id)
-        if not record.document_id or not self._predicate(key):
+        if not self._predicate(key):
             return
         self._keep_earliest(
             key,

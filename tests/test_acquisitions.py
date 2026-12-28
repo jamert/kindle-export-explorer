@@ -141,7 +141,6 @@ def test_reconstructs_kindle_print_and_document_acquisition_timelines(
         [
             ["DOC", "2022-03-04T05:06:07Z"],
             ["MISSING-DATE"],
-            [" ", "2022-03-04T05:06:07Z"],
         ],
     )
 

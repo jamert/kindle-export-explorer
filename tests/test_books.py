@@ -906,7 +906,6 @@ def test_cli_prints_tsv_and_personal_documents(tmp_path: Path) -> None:
         [
             ["DOC1", "My Document", "2020-01-01"],
             ["DOC2", "Missing Date"],
-            ["", "Missing ID", "2020-01-01"],
         ],
     )
 
