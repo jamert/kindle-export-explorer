@@ -7,6 +7,7 @@ from click.testing import CliRunner
 
 from kindle_export_explorer import (
     AutoMarkAsReadSourceRecord,
+    DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
     reconstruct_reading,
@@ -116,6 +117,14 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "E-Book",
                 "0",
                 "0",
+            ],
+            [
+                "BOOK000001",
+                "Not Available",
+                "2024-01-01T10:08:00Z",
+                "E-Book",
+                "",
+                "",
             ],
             ["Not Available", "", "2024-01-01T11:00:00Z", "SIDE", "", ""],
         ],
@@ -261,6 +270,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert [str(reading.key) for reading in selected] == ["document:DOC-ID"]
     book = by_key["asin:BOOK000001"]
     assert len(book.device_sessions) == 2
+    assert isinstance(book.device_sessions[0], DeviceReadingSessionSourceRecord)
     assert book.device_sessions[0].content_type == "E-Book Sample"
     assert book.device_sessions[0].start == datetime(
         2024,

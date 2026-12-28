@@ -13,6 +13,7 @@ from kindle_export_explorer.dataset import (
     CustomerAuthorNameRelationshipSourceRecord,
     CustomerGenresSourceRecord,
     CustomerRelationshipIndexSourceRecord,
+    DeviceReadingSessionSourceRecord,
     DigitalContentOwnershipSourceRecord,
     DocumentMetadataSourceRecord,
     OriginType,
@@ -261,6 +262,52 @@ def test_collection_rights_datastore_filters_series(
     parse = csv_parser_for(CollectionRightsDatastoreSourceRecord)
     result = parse({"record-type": record_type, "item-ASIN": item_asin})
     assert result == Rejected(RejectionReason.FILTER)
+
+
+def test_device_reading_session_preserves_zero_duration_and_page_flips() -> None:
+    parse = csv_parser_for(DeviceReadingSessionSourceRecord)
+    record = parse(
+        {
+            "ASIN": "BOOK000001",
+            "start_timestamp": "2024-01-01T10:00:00Z",
+            "end_timestamp": "2024-01-01T10:00:04Z",
+            "content_type": "E-Book Sample",
+            "total_reading_millis": "0",
+            "number_of_page_flips": "0",
+        }
+    )
+    assert record == DeviceReadingSessionSourceRecord(
+        asin=ASIN("BOOK000001"),
+        start=datetime(2024, 1, 1, 10, tzinfo=UTC),
+        end=datetime(2024, 1, 1, 10, 0, 4, tzinfo=UTC),
+        content_type="E-Book Sample",
+        total_reading_millis=0,
+        number_of_page_flips=0,
+    )
+
+
+@pytest.mark.parametrize(
+    ("content_type", "start", "millis", "flips"),
+    [
+        ("Personal Letter", "2024-01-01T10:00:00Z", "300000", "12"),
+        ("E-Book", "Not Available", "", ""),
+    ],
+)
+def test_device_reading_session_filters_unsupported_or_incomplete_rows(
+    content_type: str, start: str, millis: str, flips: str
+) -> None:
+    parse = csv_parser_for(DeviceReadingSessionSourceRecord)
+    record = parse(
+        {
+            "ASIN": "BOOK000001",
+            "start_timestamp": start,
+            "end_timestamp": "2024-01-01T10:05:00Z",
+            "content_type": content_type,
+            "total_reading_millis": millis,
+            "number_of_page_flips": flips,
+        }
+    )
+    assert record == Rejected(RejectionReason.FILTER)
 
 
 def test_reading_action_container_maps_creation_and_missing_display_end() -> None:

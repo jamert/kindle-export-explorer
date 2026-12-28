@@ -139,6 +139,22 @@ class CollectionRightsDatastoreSourceRecord:
     series_product_name: str
 
 
+@csv_source_record(filename_pattern="Kindle.Devices.ReadingSession")
+class DeviceReadingSessionSourceRecord:
+    @staticmethod
+    def __prefilter__(row: Mapping[str, str]) -> bool:
+        return row.get("content_type") in {"E-Book", "E-Book Sample"}
+
+    # Drop incomplete sessions: most of their end timestamps fall within
+    # complete sessions for the same book, content type and device.
+    asin: ASIN = field(metadata=col("ASIN"))
+    start: datetime = field(metadata=col("start_timestamp", missing="Not Available"))
+    end: datetime = field(metadata=col("end_timestamp"))
+    content_type: str
+    total_reading_millis: int = field(metadata=col(missing=""))
+    number_of_page_flips: int = field(metadata=col(missing=""))
+
+
 @csv_source_record(filename_pattern="ReadingActionsContainers")
 class ReadingActionContainerSourceRecord:
     asin: ASIN = field(metadata=col("ASIN", missing="Not Available"))

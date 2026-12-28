@@ -18,14 +18,10 @@ from .utils import keys_predicate
 
 _OMITTED_RECORD_FIELDS = {
     "asin",
-    "device_family",
     "device_serial_number",
-    "device_software_version",
     "non_asin",
     "personal_document_id",
     "product_name",
-    "preferred_marketplace",
-    "purchased_marketplace",
     "third_party_device",
 }
 

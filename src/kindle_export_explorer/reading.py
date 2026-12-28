@@ -11,6 +11,7 @@ from pathlib import Path
 from .books import CanonicalKey, CanonicalKeyPredicate, clean
 from .dataset import (
     AutoMarkAsReadSourceRecord,
+    DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
 )
@@ -21,8 +22,8 @@ from .export import ExportError, ExportFiles, ExportPath
 
 @dataclass(frozen=True)
 class DeviceSessionsSummary:
-    start: datetime | None
-    end: datetime | None
+    start: datetime
+    end: datetime
     total_reading_millis: int
     total_reading_humanized: str
     total_page_flips: int
@@ -39,7 +40,7 @@ class WhispersyncRecordSummary:
 @dataclass
 class BookReading:
     key: CanonicalKey
-    device_sessions: list[DeviceReadingSessionRecord] = field(
+    device_sessions: list[DeviceReadingSessionSourceRecord] = field(
         default_factory=lambda: [],
     )
     insights_sessions: list[ReadingInsightsSessionSourceRecord] = field(
@@ -56,28 +57,17 @@ class BookReading:
 
     @property
     def device_sessions_summary(self) -> DeviceSessionsSummary | None:
-        if not self.device_sessions:
+        sessions = self.device_sessions
+        if not sessions:
             return None
-        starts = [session.start for session in self.device_sessions if session.start]
-        ends = [session.end for session in self.device_sessions if session.end]
-        reading_millis = [
-            session.total_reading_millis
-            for session in self.device_sessions
-            if session.total_reading_millis
-        ]
-        page_flips = [
-            session.number_of_page_flips
-            for session in self.device_sessions
-            if session.number_of_page_flips
-        ]
-        total_reading_millis = sum(reading_millis)
+        total_reading_millis = sum(s.total_reading_millis for s in sessions)
         return DeviceSessionsSummary(
-            start=min(starts, default=None),
-            end=max(ends, default=None),
+            start=min(s.start for s in sessions),
+            end=max(s.end for s in sessions),
             total_reading_millis=total_reading_millis,
             total_reading_humanized=_humanize_millis(total_reading_millis),
-            total_page_flips=sum(page_flips),
-            total_count=len(reading_millis),
+            total_page_flips=sum(s.number_of_page_flips for s in sessions),
+            total_count=sum(s.total_reading_millis != 0 for s in sessions),
         )
 
     @property
@@ -124,21 +114,6 @@ def reconstruct_reading(
 
 
 @dataclass(frozen=True)
-class DeviceReadingSessionRecord:
-    asin: str
-    start: datetime | None
-    end: datetime | None
-    content_type: str
-    total_reading_millis: int | None
-    number_of_page_flips: int | None
-    device_family: str
-    device_serial_number: str
-    device_software_version: str
-    preferred_marketplace: str
-    purchased_marketplace: str
-
-
-@dataclass(frozen=True)
 class WhispersyncRecord:
     asin: str
     non_asin: str
@@ -168,7 +143,7 @@ class ReadingSourceCatalog:
     def __init__(self) -> None:
         self._records: dict[CanonicalKey, BookReading] = {}
 
-    def add_device_session(self, record: DeviceReadingSessionRecord) -> None:
+    def add_device_session(self, record: DeviceReadingSessionSourceRecord) -> None:
         self._for_asin(record.asin).device_sessions.append(record)
 
     def add_insights_session(self, record: ReadingInsightsSessionSourceRecord) -> None:
@@ -232,31 +207,10 @@ def _assemble_reading_records(
     files = ExportFiles(root)
     recognized = False
 
-    paths = files.named("Kindle.Devices.ReadingSession")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_asin_selected(row, "ASIN", predicate),
-    ):
-        asin = clean(row.get("ASIN"))
-        content_type = clean(row.get("content_type"))
-        if not asin or content_type not in {"E-Book", "E-Book Sample"}:
-            continue
-        catalog.add_device_session(
-            DeviceReadingSessionRecord(
-                asin=asin,
-                start=_parse_timestamp(row.get("start_timestamp")),
-                end=_parse_timestamp(row.get("end_timestamp")),
-                content_type=content_type,
-                total_reading_millis=_parse_int(row.get("total_reading_millis")),
-                number_of_page_flips=_parse_int(row.get("number_of_page_flips")),
-                device_family=clean(row.get("device_family")),
-                device_serial_number=clean(row.get("device_serial_number")),
-                device_software_version=clean(row.get("device_software_version")),
-                preferred_marketplace=clean(row.get("preferred_marketplace")),
-                purchased_marketplace=clean(row.get("purchased_marketplace")),
-            ),
-        )
+    recognized |= bool(files.source(DeviceReadingSessionSourceRecord))
+    for record in files.records(DeviceReadingSessionSourceRecord):
+        if predicate(CanonicalKey(asin=record.asin)):
+            catalog.add_device_session(record)
 
     recognized |= bool(files.source(ReadingInsightsSessionSourceRecord))
     for record in files.records(ReadingInsightsSessionSourceRecord):
@@ -340,15 +294,6 @@ def _csv_rows(
             raise ExportError(f"cannot read {path}: {exc}") from exc
 
 
-def _row_asin_selected(
-    row: dict[str, str],
-    column: str,
-    predicate: CanonicalKeyPredicate,
-) -> bool:
-    asin = clean(row.get(column))
-    return bool(asin) and predicate(CanonicalKey(asin=asin))
-
-
 def _row_key_selected(
     row: dict[str, str],
     predicate: CanonicalKeyPredicate,
@@ -395,15 +340,5 @@ def _parse_timestamp(value: object) -> datetime | None:
         return None
     try:
         return datetime.fromisoformat(timestamp)
-    except ValueError:
-        return None
-
-
-def _parse_int(value: object) -> int | None:
-    number = clean(value)
-    if not number:
-        return None
-    try:
-        return int(float(number))
     except ValueError:
         return None

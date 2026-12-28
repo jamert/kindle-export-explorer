@@ -22,13 +22,13 @@ from .books import (
 )
 from .dataset import (
     AutoMarkAsReadSourceRecord,
+    DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
 )
 from .export import ExportError
 from .reading import (
     BookReading,
-    DeviceReadingSessionRecord,
     DeviceSessionsSummary,
     TitleCompletionRecord,
     WhispersyncRecord,
@@ -49,7 +49,7 @@ __all__ = [
     "CanonicalKey",
     "CanonicalKeyPredicate",
     "CanonicalizationService",
-    "DeviceReadingSessionRecord",
+    "DeviceReadingSessionSourceRecord",
     "DeviceSessionsSummary",
     "DigitalOwnership",
     "DocumentRecord",
