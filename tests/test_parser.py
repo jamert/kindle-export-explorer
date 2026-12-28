@@ -20,6 +20,7 @@ from kindle_export_explorer.parser import (
     parser_for,
     source_record,
 )
+from tests.parser_helpers import csv_parser_for
 
 
 @source_record(filename_pattern="Example", column_naming=ColumnNaming.CAPITALIZED)
@@ -35,7 +36,7 @@ def test_parser_for_reuses_the_parser_attached_by_source_record() -> None:
 
 
 def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
-    parse = parser_for(ExampleRecord)
+    parse = csv_parser_for(ExampleRecord)
     record = parse({"Book Title": " Title ", "ID": " 42 ", "Notes": ""})
     assert record == ExampleRecord("Title", "42", "")
     assert parse({"Book Title": "unknown", "ID": "1", "Notes": " unknown "}) == (
@@ -45,7 +46,7 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
 
 def test_csv_parser_rows_report_ending_line_numbers_and_raw_values() -> None:
     stream = StringIO('Book Title,ID\r\n\r\n" A,\r\n\r\nB ",42\r\nShort\r\n')
-    assert list(parser_for(ExampleRecord).rows(stream)) == [
+    assert list(csv_parser_for(ExampleRecord).rows(stream)) == [
         (5, {"Book Title": " A,\r\n\r\nB ", "ID": "42"}),
         (6, {"Book Title": "Short", "ID": ""}),
     ]
@@ -103,7 +104,7 @@ def test_kebab_case_respects_explicit_column_names() -> None:
         book_title: str
         book_id: str = field(metadata=col("book-ID"))
 
-    assert parser_for(Book)({"book-title": "Title", "book-ID": "42"}) == Book(
+    assert csv_parser_for(Book)({"book-title": "Title", "book-ID": "42"}) == Book(
         "Title", "42"
     )
 
@@ -113,7 +114,7 @@ def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> N
     class Book:
         filename_pattern: str
 
-    book = parser_for(Book)({"filename_pattern": "value"})
+    book = csv_parser_for(Book)({"filename_pattern": "value"})
     assert book == Book("value")
     assert filename_pattern_for(Book) == FilenamePattern(
         fragment="Books", suffix=".csv"
@@ -158,7 +159,7 @@ def test_prefilter_sees_stripped_strings_including_undeclared_columns() -> None:
         def __prefilter__(row: Mapping[str, str]) -> bool:
             return row["kind"] == "Book" and row["pages"] == "42"
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     assert parse({"kind": " Book ", "pages": " 42 "}) == Book(42)
     assert parse({"kind": "List", "pages": " 42 "}) == Rejected(RejectionReason.FILTER)
 
@@ -169,7 +170,7 @@ def test_blank_cells_are_not_implicitly_missing() -> None:
         title: str
         author: str | None
 
-    assert parser_for(Book)({"title": "", "author": "  "}) == Book("", "")
+    assert csv_parser_for(Book)({"title": "", "author": "  "}) == Book("", "")
 
 
 def test_column_markers_replace_dataset_markers_including_blanks() -> None:
@@ -180,7 +181,7 @@ def test_column_markers_replace_dataset_markers_including_blanks() -> None:
         notes: str | None = field(metadata=col(missing="N/A"))
         label: str = field(metadata=col(missing=set()))
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     row = {"Name": "Book", "author": "unknown", "notes": "unknown", "label": ""}
     assert parse(row) == Book("Book", None, "unknown", "")
     assert parse({**row, "notes": "N/A"}) == Book("Book", None, None, "")
@@ -231,7 +232,7 @@ def test_missing_required_fields_filter_the_row() -> None:
         pages: int = field(metadata=col(missing={"", "unknown"}))
         title: str = field(metadata=col(missing={"", "N/A"}))
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     assert parse({"pages": " 0 ", "title": " Book "}) == Book(0, "Book")
     assert parse({"pages": "invalid", "title": "Book"}) == Rejected(
         RejectionReason.CONVERSION
@@ -254,7 +255,7 @@ def test_optional_integer_markers_are_local_to_each_field() -> None:
         )
         edition: None | int
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     assert parse({"Page Count": "100", "edition": ""}) == Book(100, None)
     assert parse({"Page Count": "", "edition": "2"}) == Rejected(
         RejectionReason.CONVERSION
@@ -270,7 +271,7 @@ def test_optional_datetime_preserves_offsets_and_rejects_invalid_values() -> Non
     class Event:
         created_at: datetime | None = field(metadata=col(missing="unknown"))
 
-    parse = parser_for(Event)
+    parse = csv_parser_for(Event)
     timestamp = "2024-01-03T12:00:01.123456+05:30"
     event = parse({"created_at": timestamp})
     assert isinstance(event, Event)
@@ -288,7 +289,7 @@ def test_optional_str_enum_converts_by_value_and_rejects_unknown_values() -> Non
     class Book:
         format: Format | None = field(metadata=col(missing="N/A"))
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     book = parse({"format": "Print"})
     assert isinstance(book, Book)
     assert book.format is Format.PRINT
@@ -304,7 +305,7 @@ def test_constructor_errors_are_not_conversion_rejections() -> None:
         def __post_init__(self) -> None:
             raise ValueError("invalid record")
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     with pytest.raises(ValueError, match="invalid record"):
         parse({"pages": "100"})
 
@@ -315,5 +316,5 @@ def test_parser_for_ignores_fields_excluded_from_init() -> None:
         title: str
         pages: int = field(init=False, default=0)
 
-    parse = parser_for(Book)
+    parse = csv_parser_for(Book)
     assert parse({"title": "Example", "pages": "42"}) == Book("Example")

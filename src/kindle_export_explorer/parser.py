@@ -11,13 +11,14 @@ from dataclasses import dataclass, fields, is_dataclass
 from datetime import datetime
 from enum import StrEnum
 from types import NoneType, UnionType
-from typing import TextIO, cast, dataclass_transform, get_args, get_type_hints
+from typing import Protocol, TextIO, cast, dataclass_transform, get_args, get_type_hints
 
 __all__ = [
     "CSVParser",
     "ColumnNaming",
     "FilenamePattern",
     "JSONParser",
+    "RecordParser",
     "Rejected",
     "RejectionReason",
     "SourceFormat",
@@ -45,6 +46,10 @@ class ColumnNaming(StrEnum):
 class SourceFormat(StrEnum):
     CSV = ".csv"
     JSON = ".json"
+
+
+class RecordParser[T](Protocol):
+    def read(self, stream: TextIO) -> Iterator[T | Rejected]: ...
 
 
 @dataclass(frozen=True, slots=True)
@@ -98,7 +103,7 @@ class JSONParser[T]:
 class SourceRecordMetadata[T]:
     filename_pattern: str
     format: SourceFormat
-    parser: CSVParser[T]
+    parser: RecordParser[T]
 
 
 METADATA_ATTR = "_source_record_metadata"
@@ -178,7 +183,7 @@ def format_for(record_type: type) -> SourceFormat:
     return _metadata_for(record_type).format
 
 
-def parser_for[T](record_type: type[T]) -> CSVParser[T]:
+def parser_for[T](record_type: type[T]) -> RecordParser[T]:
     """Return the parser built by @source_record for this record type."""
     return _metadata_for(record_type).parser
 

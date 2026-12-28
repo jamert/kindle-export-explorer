@@ -19,9 +19,10 @@ from kindle_export_explorer.dataset import (
     ResourceType,
     parse_digital_content_ownership,
 )
-from kindle_export_explorer.parser import Rejected, RejectionReason, parser_for
+from kindle_export_explorer.parser import Rejected, RejectionReason
+from tests.parser_helpers import csv_parser_for
 
-parse_cri = parser_for(CustomerRelationshipIndexSourceRecord)
+parse_cri = csv_parser_for(CustomerRelationshipIndexSourceRecord)
 
 
 def test_parse_relationship_index_maps_and_normalizes_cells() -> None:
@@ -132,7 +133,7 @@ def test_parse_cri_rejects_unrecognized_position_marker(value: str) -> None:
 
 
 def test_parse_author_name_relationship_maps_and_normalizes_cells() -> None:
-    parse = parser_for(CustomerAuthorNameRelationshipSourceRecord)
+    parse = csv_parser_for(CustomerAuthorNameRelationshipSourceRecord)
     record = parse(
         {
             "ASIN": " 0151003696 ",
@@ -147,13 +148,13 @@ def test_parse_author_name_relationship_maps_and_normalizes_cells() -> None:
 
 
 def test_parse_author_name_relationship_rejects_invalid_book_asin() -> None:
-    parse = parser_for(CustomerAuthorNameRelationshipSourceRecord)
+    parse = csv_parser_for(CustomerAuthorNameRelationshipSourceRecord)
     result = parse({"ASIN": "WRONG", "Author Name": "Writer"})
     assert result == Rejected(RejectionReason.CONVERSION)
 
 
 def test_parse_author_id_relationship_maps_and_validates_ids() -> None:
-    parse = parser_for(CustomerAuthorIdRelationshipSourceRecord)
+    parse = csv_parser_for(CustomerAuthorIdRelationshipSourceRecord)
     record = parse({"ASIN": " 0151003696 ", "Author ID": " AUTHOR0001 "})
     assert isinstance(record, CustomerAuthorIdRelationshipSourceRecord)
     assert type(record.asin) is ASIN
@@ -164,13 +165,13 @@ def test_parse_author_id_relationship_maps_and_validates_ids() -> None:
 
 @pytest.mark.parametrize("author_id", ["", "AUTHOR-001"])
 def test_parse_author_id_relationship_rejects_bad_author_ids(author_id: str) -> None:
-    parse = parser_for(CustomerAuthorIdRelationshipSourceRecord)
+    parse = csv_parser_for(CustomerAuthorIdRelationshipSourceRecord)
     result = parse({"ASIN": "BOOK000001", "Author ID": author_id})
     assert result == Rejected(RejectionReason.CONVERSION)
 
 
 def test_parse_book_relation_uses_only_asin_and_product_name() -> None:
-    parse = parser_for(BookRelationSourceRecord)
+    parse = csv_parser_for(BookRelationSourceRecord)
     record = parse(
         {
             "ASIN": " BOOK000001 ",
@@ -185,13 +186,13 @@ def test_parse_book_relation_uses_only_asin_and_product_name() -> None:
 
 
 def test_parse_book_relation_filters_unavailable_titles() -> None:
-    parse = parser_for(BookRelationSourceRecord)
+    parse = csv_parser_for(BookRelationSourceRecord)
     result = parse({"ASIN": "BOOK000001", "Product Name": " Not Available "})
     assert result == Rejected(RejectionReason.FILTER)
 
 
 def test_parse_customer_genres_maps_and_normalizes_cells() -> None:
-    parse = parser_for(CustomerGenresSourceRecord)
+    parse = csv_parser_for(CustomerGenresSourceRecord)
     record = parse(
         {"ASIN": " BOOK000001 ", "Genre": " Science & Math ", "Product Name": "A Book"}
     )
@@ -202,7 +203,7 @@ def test_parse_customer_genres_maps_and_normalizes_cells() -> None:
 
 
 def test_parse_document_metadata_maps_pascal_case_columns() -> None:
-    parse = parser_for(DocumentMetadataSourceRecord)
+    parse = csv_parser_for(DocumentMetadataSourceRecord)
     record = parse(
         {
             "DocumentId": " DOC-123 ",
@@ -224,7 +225,7 @@ def test_parse_document_metadata_maps_pascal_case_columns() -> None:
 
 
 def test_parse_collection_rights_datastore_book_item() -> None:
-    parse = parser_for(CollectionRightsDatastoreSourceRecord)
+    parse = csv_parser_for(CollectionRightsDatastoreSourceRecord)
     record = parse(
         {
             "record-type": "Item",
@@ -254,7 +255,7 @@ def test_parse_collection_rights_datastore_book_item() -> None:
 def test_collection_rights_datastore_filters_series(
     record_type: str, item_asin: str
 ) -> None:
-    parse = parser_for(CollectionRightsDatastoreSourceRecord)
+    parse = csv_parser_for(CollectionRightsDatastoreSourceRecord)
     result = parse({"record-type": record_type, "item-ASIN": item_asin})
     assert result == Rejected(RejectionReason.FILTER)
 

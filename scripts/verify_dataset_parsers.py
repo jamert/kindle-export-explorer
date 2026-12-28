@@ -8,14 +8,18 @@ and matches CSV filenames against each record's ``filename_pattern``.
 import csv
 import os
 import sys
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import fields, is_dataclass
-from functools import singledispatch
+from functools import partial, singledispatch
 from pathlib import Path
+from typing import TextIO
 
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles
 from kindle_export_explorer.parser import (
+    CSVParser,
+    JSONParser,
+    RecordParser,
     Rejected,
     RejectionReason,
     filename_pattern_for,
@@ -135,20 +139,11 @@ def verify_dataset(files: ExportFiles, record_type: type[object]) -> bool:
     examples: list[str] = []
     for path in paths:
         with path.open(encoding="utf-8-sig", newline="") as stream:
-            for line, row in parser.rows(stream):
+            for line, issues in _verify_rows(parser, stream):
                 checked += 1
-                try:
-                    result = parser(row)
-                    if isinstance(result, Rejected):
-                        if result.reason is RejectionReason.FILTER:
-                            filtered += 1
-                            continue
-                        issues = [f"Rejected: {result.reason}"]
-                    else:
-                        issues = _record_issues(result)
-                except Exception as exc:  # noqa: BLE001 - isolate failures to one row
-                    issues = [f"{type(exc).__name__}: {exc}"]
-                if issues:
+                if issues is None:
+                    filtered += 1
+                elif issues:
                     failed += 1
                     if len(examples) < 5:
                         examples.append(
@@ -163,6 +158,44 @@ def verify_dataset(files: ExportFiles, record_type: type[object]) -> bool:
     for example in examples:
         print(f"  {example}")
     return failed == 0
+
+
+def _verify_rows(
+    parser: RecordParser[object], stream: TextIO
+) -> Iterator[tuple[int, list[str] | None]]:
+    """Yield issues by line, using None for filtered records and [] for successes.
+
+    >>> from dataclasses import dataclass
+    >>> from io import StringIO
+    >>> @dataclass
+    ... class Item:
+    ...     units: int
+    >>> parser = JSONParser(lambda row: Item(row["stock"]["units"]))
+    >>> list(_verify_rows(parser, StringIO('{"stock": {"units": 2}}')))
+    [(1, [])]
+    >>> list(_verify_rows(parser, StringIO('{')))
+    [(1, ['Rejected: conversion'])]
+    """
+    if isinstance(parser, CSVParser):
+        for line, row in parser.rows(stream):
+            yield line, _verify_one(partial(parser, row))
+    elif isinstance(parser, JSONParser):
+        # A JSON stream contains exactly one document.
+        yield 1, _verify_one(lambda: next(parser.read(stream)))
+    else:
+        raise TypeError(f"Unsupported parser: {type(parser).__name__}")
+
+
+def _verify_one(parse: Callable[[], object]) -> list[str] | None:
+    try:
+        result = parse()
+        if isinstance(result, Rejected):
+            if result.reason is RejectionReason.FILTER:
+                return None
+            return [f"Rejected: {result.reason}"]
+        return _record_issues(result)
+    except Exception as exc:  # noqa: BLE001 - isolate failures to one record
+        return [f"{type(exc).__name__}: {exc}"]
 
 
 def _record_issues(record: object) -> list[str]:
