@@ -167,30 +167,6 @@ class DigitalContentOwnershipSourceRecord:
         )
 
 
-def convert[T](value: object, converter: Callable[[str], T]) -> T | None:
-    """Convert a JSON string, preserving None for absent or null values."""
-    if value is None:
-        return None
-    if not isinstance(value, str):
-        raise TypeError("expected a JSON string")
-    return converter(value)
-
-
-def first_matching(items: object, *, key: str, value: str) -> Mapping[str, object]:
-    """Return the first matching JSON object, or an empty mapping if absent."""
-    if items is None:
-        return {}
-    if not isinstance(items, list):
-        raise TypeError("expected a JSON array")
-    for item in cast(list[object], items):
-        if not isinstance(item, dict):
-            raise TypeError("expected a JSON object")
-        candidate = cast(dict[str, object], item)
-        if candidate.get(key) == value:
-            return candidate
-    return {}
-
-
 def parse_digital_content_ownership(
     source: Mapping[str, object],
 ) -> DigitalContentOwnershipSourceRecord | Rejected:
@@ -258,3 +234,27 @@ def parse_digital_content_ownership(
         rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,
     )
+
+
+def convert[T](value: object, converter: Callable[[str], T]) -> T | None:
+    """Convert a JSON string, preserving None for absent or null values."""
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise TypeError("expected a JSON string")
+    return converter(value)
+
+
+def first_matching(items: object, *, key: str, value: str) -> Mapping[str, object]:
+    """Return the first matching JSON object, or an empty mapping if absent."""
+    if items is None:
+        return {}
+    if not isinstance(items, list):
+        raise TypeError("expected a JSON array")
+    for item in cast(list[object], items):
+        if not isinstance(item, dict):
+            raise TypeError("expected a JSON object")
+        candidate = cast(dict[str, object], item)
+        if candidate.get(key) == value:
+            return candidate
+    return {}
