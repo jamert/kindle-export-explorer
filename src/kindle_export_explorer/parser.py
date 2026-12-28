@@ -22,11 +22,11 @@ __all__ = [
     "Rejected",
     "RejectionReason",
     "col",
+    "csv_source_record",
     "filename_pattern_for",
     "is_source_record",
     "parser_for",
     "register_source_record",
-    "source_record",
 ]
 
 type Cell = str | int | datetime | None
@@ -131,7 +131,7 @@ def register_source_record[T](
 
 
 @dataclass_transform(frozen_default=True, field_specifiers=(dataclasses.field,))
-def source_record[T](
+def csv_source_record[T](
     *,
     filename_pattern: str,
     column_naming: ColumnNaming = ColumnNaming.SNAKE_CASE,
@@ -152,7 +152,7 @@ def source_record[T](
 
     def decorate(cls: type[T]) -> type[T]:
         record_type = dataclass(frozen=True, slots=True)(cls)
-        parser = _build_parser(record_type, column_naming, missing_markers)
+        parser = _build_csv_parser(record_type, column_naming, missing_markers)
         register_source_record(
             record_type, filename_pattern=filename_pattern, parser=parser
         )
@@ -238,7 +238,7 @@ class Rejected:
     reason: RejectionReason
 
 
-def _build_parser[T](
+def _build_csv_parser[T](
     record_type: type[T],
     column_naming: ColumnNaming,
     missing_markers: frozenset[str],
@@ -255,7 +255,7 @@ def _build_parser[T](
     An explicit col(missing=...) replaces the dataset markers for that field.
     Missing values become None for optional fields and filter the row otherwise.
     """
-    assert is_dataclass(record_type)  # guaranteed by @source_record
+    assert is_dataclass(record_type)  # guaranteed by @csv_source_record
     prefilter: Callable[[Mapping[str, str]], bool] | None = getattr(
         record_type, "__prefilter__", None
     )

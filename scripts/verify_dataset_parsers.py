@@ -64,8 +64,8 @@ def declared_records() -> Iterator[type[object]]:
     >>> from types import ModuleType
     >>> from unittest.mock import patch
     >>> from dataclasses import dataclass
-    >>> from kindle_export_explorer.parser import register_source_record, source_record
-    >>> @source_record(filename_pattern="reading-sessions")
+    >>> from kindle_export_explorer.parser import csv_source_record, register_source_record
+    >>> @csv_source_record(filename_pattern="reading-sessions")
     ... class Session:
     ...     pages: int
     >>> @dataclass
@@ -75,7 +75,7 @@ def declared_records() -> Iterator[type[object]]:
     ...     Summary, filename_pattern="reading-sessions",
     ...     parser=JSONParser(lambda source: Summary(source["total"])),
     ... )
-    >>> @source_record(filename_pattern="unrelated")
+    >>> @csv_source_record(filename_pattern="unrelated")
     ... class Imported:
     ...     __module__ = "other_dataset"
     ...     pages: int
@@ -228,7 +228,7 @@ def main() -> int:
 
     With no export configured, verification is skipped:
 
-    >>> from kindle_export_explorer.parser import source_record
+    >>> from kindle_export_explorer.parser import csv_source_record
     >>> from tempfile import TemporaryDirectory
     >>> from types import ModuleType
     >>> from unittest.mock import patch
@@ -242,7 +242,7 @@ def main() -> int:
     Use a synthetic dataset module to exercise discovery with a real parser,
     without depending on which datasets the application currently supports:
 
-    >>> @source_record(filename_pattern="Inventory", missing="Not Available")
+    >>> @csv_source_record(filename_pattern="Inventory", missing="Not Available")
     ... class InventoryRow:
     ...     units: int
     >>> synthetic = ModuleType(__name__)
@@ -251,7 +251,7 @@ def main() -> int:
     A ZIP export is checked in record class name order, not filename order.
     Unrelated CSVs are ignored:
 
-    >>> @source_record(filename_pattern="Aisle")
+    >>> @csv_source_record(filename_pattern="Aisle")
     ... class WarehouseRow:
     ...     shelves: int
     >>> with TemporaryDirectory() as tmp:
@@ -294,7 +294,7 @@ def main() -> int:
     A parser exception or multiple bad fields still count as just one failed row.
     A short CSV row is padded with an empty string, which must not survive parsing:
 
-    >>> @source_record(filename_pattern="Probe")
+    >>> @csv_source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
     ...     left: str
     ...     right: str

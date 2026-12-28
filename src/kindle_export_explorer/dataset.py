@@ -16,8 +16,8 @@ from .parser import (
     Rejected,
     RejectionReason,
     col,
+    csv_source_record,
     register_source_record,
-    source_record,
 )
 
 
@@ -37,7 +37,7 @@ class OwnershipType(StrEnum):
     SAMPLE_OWNER = "Sample Owner"
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="CustomerRelationshipIndex",
     column_naming=ColumnNaming.CAPITALIZED,
     missing="Not Available",
@@ -66,7 +66,7 @@ class CustomerRelationshipIndexSourceRecord:
         return self.ownership_type is OwnershipType.SAMPLE_OWNER
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="CustomerAuthorNameRelationship",
     column_naming=ColumnNaming.CAPITALIZED,
 )
@@ -75,13 +75,13 @@ class CustomerAuthorNameRelationshipSourceRecord:
     author_name: str
 
 
-@source_record(filename_pattern="CustomerAuthorIdRelationship")
+@csv_source_record(filename_pattern="CustomerAuthorIdRelationship")
 class CustomerAuthorIdRelationshipSourceRecord:
     asin: ASIN = field(metadata=col("ASIN"))
     author_asin: AuthorASIN = field(metadata=col("Author ID"))
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="BookRelation",
     column_naming=ColumnNaming.CAPITALIZED,
     missing="Not Available",
@@ -91,7 +91,7 @@ class BookRelationSourceRecord:
     product_name: str
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="CustomerGenres",
     column_naming=ColumnNaming.CAPITALIZED,
 )
@@ -100,7 +100,7 @@ class CustomerGenresSourceRecord:
     genre: str
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="DocumentMetadata",
     column_naming=ColumnNaming.PASCAL_CASE,
 )
@@ -120,7 +120,7 @@ class DocumentMetadataSourceRecord:
         )
 
 
-@source_record(
+@csv_source_record(
     filename_pattern="CollectionRightsDatastore",
     column_naming=ColumnNaming.KEBAB_CASE,
 )
