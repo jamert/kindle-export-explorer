@@ -8,7 +8,7 @@ and matches CSV filenames against each record's ``filename_pattern``.
 import csv
 import os
 import sys
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Iterator
 from dataclasses import fields, is_dataclass
 from functools import singledispatch
 from pathlib import Path
@@ -16,16 +16,14 @@ from pathlib import Path
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles
 from kindle_export_explorer.parser import (
+    CSVParser,
     Rejected,
     RejectionReason,
     filename_pattern_for,
     is_source_record,
     parser_for,
 )
-from kindle_export_explorer.paths import KINDLE_EXPORT_PATH, ExportPath
-
-type Row = Mapping[str, str]
-type SourceRecordParser = Callable[[Row], object]
+from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
 # Whole-cell placeholders observed in the Kindle CSV export, plus N/A from
 # the parser fixtures. Keep status values such as "Not Interested" distinct.
@@ -126,30 +124,8 @@ def _(value: str) -> bool:
     return value == value.strip(" ") and value.casefold() not in NA_MARKERS
 
 
-def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        reader = csv.reader(stream)
-        headers = next(reader, None)
-        if headers is None:
-            return
-        while True:
-            start = reader.line_num + 1
-            cells = next(reader, None)
-            if cells is None:
-                break
-            if not cells:
-                continue
-            end = reader.line_num
-            line = str(start) if start == end else f"{start}-{end}"
-            row = {
-                name: cells[i] if i < len(cells) else ""
-                for i, name in enumerate(headers)
-            }
-            yield line, row
-
-
-def verify_dataset(
-    files: ExportFiles, record_type: type, parse: SourceRecordParser
+def verify_dataset[T](
+    files: ExportFiles, record_type: type[T], parser: CSVParser[T]
 ) -> bool:
     pattern = filename_pattern_for(record_type)
     paths = files.source(record_type)
@@ -160,25 +136,26 @@ def verify_dataset(
     checked = filtered = failed = 0
     examples: list[str] = []
     for path in paths:
-        for line, row in _csv_rows(path):
-            checked += 1
-            try:
-                result = parse(row)
-                if isinstance(result, Rejected):
-                    if result.reason is RejectionReason.FILTER:
-                        filtered += 1
-                        continue
-                    issues = [f"Rejected: {result.reason}"]
-                else:
-                    issues = _record_issues(result)
-            except Exception as exc:  # noqa: BLE001 - isolate failures to one row
-                issues = [f"{type(exc).__name__}: {exc}"]
-            if issues:
-                failed += 1
-                if len(examples) < 5:
-                    examples.append(
-                        f"{files.relative(path)}:{line}: {', '.join(issues)}"
-                    )
+        with path.open(encoding="utf-8-sig", newline="") as stream:
+            for line, row in parser.rows(stream):
+                checked += 1
+                try:
+                    result = parser(row)
+                    if isinstance(result, Rejected):
+                        if result.reason is RejectionReason.FILTER:
+                            filtered += 1
+                            continue
+                        issues = [f"Rejected: {result.reason}"]
+                    else:
+                        issues = _record_issues(result)
+                except Exception as exc:  # noqa: BLE001 - isolate failures to one row
+                    issues = [f"{type(exc).__name__}: {exc}"]
+                if issues:
+                    failed += 1
+                    if len(examples) < 5:
+                        examples.append(
+                            f"{files.relative(path)}:{line}: {', '.join(issues)}"
+                        )
 
     passed = checked - filtered - failed
     print(
@@ -250,8 +227,8 @@ def main() -> int:
     Aisle: 1 checked / 1 passed / 0 filtered / 0 failed
     0
 
-    A missing dataset is skipped; a conversion rejection fails verification
-    and identifies the source line:
+    A missing dataset is skipped. Surplus cells are ignored, but a conversion
+    rejection fails verification and identifies the source line:
 
     >>> with TemporaryDirectory() as tmp:
     ...     with (
@@ -260,11 +237,11 @@ def main() -> int:
     ...     ):
     ...         _ = (Path(tmp) / "Inventory.json").write_text("{}")
     ...         main()
-    ...         _ = (Path(tmp) / "Inventory.csv").write_text("units\ninvalid\n2\n")
+    ...         _ = (Path(tmp) / "Inventory.csv").write_text("units\ninvalid\n1,extra\n2\n")
     ...         main()
     Inventory: no matching .csv files (skipped)
     0
-    Inventory: 2 checked / 1 passed / 0 filtered / 1 failed
+    Inventory: 3 checked / 2 passed / 0 filtered / 1 failed
       Inventory.csv:2: Rejected: conversion
     1
 
@@ -272,11 +249,12 @@ def main() -> int:
     A parser exception or multiple bad fields still count as just one failed row.
     A short CSV row is padded with an empty string, which must not survive parsing:
 
+    >>> from collections.abc import Mapping
     >>> @source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
     ...     left: str | None
     ...     right: str | None
-    >>> def parse_probe(row: Row) -> ProbeSourceRecord | Rejected:
+    >>> def parse_probe(row: Mapping[str, str]) -> ProbeSourceRecord | Rejected:
     ...     if row.get("left") == "broken":
     ...         raise ValueError("bad row")
     ...     return ProbeSourceRecord(row.get("left"), row.get("right"))
@@ -288,9 +266,9 @@ def main() -> int:
     ...     _ = (path / "Probe.2.csv").write_text(
     ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
     ...     )
-    ...     verify_dataset(ExportFiles(path), ProbeSourceRecord, parse_probe)
+    ...     verify_dataset(ExportFiles(path), ProbeSourceRecord, CSVParser(parse_probe))
     Probe: 7 checked / 1 passed / 0 filtered / 6 failed
-      Probe.1.csv:3-4: left=' line 1\nline 2', right='trailing '
+      Probe.1.csv:4: left=' line 1\nline 2', right='trailing '
       Probe.1.csv:5: ValueError: bad row
       Probe.1.csv:7: left='No Data', right=''
       Probe.2.csv:2: left=' fourth'

@@ -52,9 +52,16 @@ class CSVParser[T]:
     def __call__(self, row: Mapping[str, str]) -> T | Rejected:
         return self.parse(row)
 
+    def rows(self, stream: TextIO) -> Iterator[tuple[int, Mapping[str, str]]]:
+        """Yield each raw CSV row with its ending physical line number."""
+        reader = csv.DictReader(stream, restval="")
+        for row in reader:
+            row.pop(None, None)  # DictReader stores surplus cells under None.
+            yield reader.line_num, row
+
     def read(self, stream: TextIO) -> Iterator[T | Rejected]:
         """Yield one result per CSV row, including rejections."""
-        for row in csv.DictReader(stream, restval=""):
+        for _, row in self.rows(stream):
             yield self(row)
 
 

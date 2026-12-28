@@ -42,13 +42,23 @@ def test_parser_for_strips_strings_and_respects_column_overrides() -> None:
     )
 
 
+def test_csv_parser_rows_report_ending_line_numbers_and_raw_values() -> None:
+    stream = StringIO('Book Title,ID\r\n\r\n" A,\r\n\r\nB ",42\r\nShort\r\n')
+    assert list(parser_for(ExampleRecord).rows(stream)) == [
+        (5, {"Book Title": " A,\r\n\r\nB ", "ID": "42"}),
+        (6, {"Book Title": "Short", "ID": ""}),
+    ]
+
+
 def test_csv_parser_reads_records_and_rejections_in_order() -> None:
     @source_record(filename_pattern="Books", missing="unknown")
     class Book:
         pages: int
         title: str
 
-    stream = StringIO('pages,title\n42," A, B "\nunknown,Filtered\nbad,Invalid\n7\n')
+    stream = StringIO(
+        'pages,title\n42," A, B ",extra,ignored\nunknown,Filtered\nbad,Invalid\n7\n'
+    )
     assert list(parser_for(Book).read(stream)) == [
         Book(42, "A, B"),
         Rejected(RejectionReason.FILTER),
