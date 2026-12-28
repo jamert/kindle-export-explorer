@@ -17,12 +17,12 @@ from kindle_export_explorer.dataset import (
     OriginType,
     OwnershipType,
     ResourceType,
-    parse_digital_content_ownership,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
-from tests.parser_helpers import csv_parser_for
+from tests.parser_helpers import csv_parser_for, json_parser_for
 
 parse_cri = csv_parser_for(CustomerRelationshipIndexSourceRecord)
+parse_digital_content_ownership = json_parser_for(DigitalContentOwnershipSourceRecord)
 
 
 def test_parse_relationship_index_maps_and_normalizes_cells() -> None:

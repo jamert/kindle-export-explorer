@@ -10,7 +10,15 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Self, cast
 
-from .parser import ColumnNaming, Rejected, RejectionReason, col, source_record
+from .parser import (
+    ColumnNaming,
+    JSONParser,
+    Rejected,
+    RejectionReason,
+    col,
+    register_source_record,
+    source_record,
+)
 
 
 class ASIN(str):
@@ -258,3 +266,10 @@ def first_matching(items: object, *, key: str, value: str) -> Mapping[str, objec
         if candidate.get(key) == value:
             return candidate
     return {}
+
+
+register_source_record(
+    DigitalContentOwnershipSourceRecord,
+    filename_pattern="Digital.Content.Ownership",
+    parser=JSONParser(parse_digital_content_ownership),
+)

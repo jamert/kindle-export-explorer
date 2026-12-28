@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import csv
-import json
 import re
 import sys
 from collections.abc import Callable, Iterable, Iterator
@@ -358,7 +357,7 @@ def _assemble_source_records(
 def _raise_if_book_files_missing(files: ExportFiles) -> None:
     """Raise when the export contains no files used to reconstruct books."""
     required_files = (
-        files.named("Digital.Content.Ownership", ".json"),
+        files.source(dataset.DigitalContentOwnershipSourceRecord),
         files.source(CustomerRelationshipIndexSourceRecord),
         files.source(dataset.BookRelationSourceRecord),
         files.source(dataset.DocumentMetadataSourceRecord),
@@ -375,17 +374,8 @@ def _process_digital_ownership_records(
     selector: BooksSelector,
     catalog: SourceRecordCatalog,
 ) -> None:
-    ownership_files = files.named("Digital.Content.Ownership", suffix=".json")
-    for path in ownership_files:
-        try:
-            source_dict = cast(
-                dict[str, object], json.loads(path.read_text(encoding="utf-8-sig"))
-            )
-        except (OSError, UnicodeError, json.JSONDecodeError, AttributeError) as exc:
-            raise ExportError(f"cannot read {path}: {exc}") from exc
-
-        record = dataset.parse_digital_content_ownership(source_dict)
-        if isinstance(record, Rejected) or not selector.asin(record.resource_asin):
+    for record in files.records(dataset.DigitalContentOwnershipSourceRecord):
+        if not selector.asin(record.resource_asin):
             continue
 
         catalog.put_digital_content_ownership_record(record)
