@@ -17,6 +17,7 @@ from zipfile import ZipFile, is_zipfile
 
 from . import dataset
 from .parser import Rejected, filename_pattern_for, parser_for
+from .paths import ExportPath
 
 _SAMPLE_KIND = "sample"
 _EBOOK_KIND = "ebook"
@@ -26,7 +27,6 @@ class ExportError(ValueError):
     """Raised when a path is not a recognizable Kindle export."""
 
 
-type ExportPath = Path | ZipPath
 CustomerRelationshipIndexSourceRecord = dataset.CustomerRelationshipIndexSourceRecord
 
 

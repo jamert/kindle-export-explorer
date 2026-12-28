@@ -1,9 +1,12 @@
-"""Resolve the export path used by command-line entry points."""
+"""Define export paths and resolve the export location for CLI commands."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
+from zipfile import Path as ZipPath
+
+type ExportPath = Path | ZipPath
 
 KINDLE_EXPORT_PATH = "KINDLE_EXPORT_PATH"
 

@@ -14,7 +14,7 @@ from functools import singledispatch
 from pathlib import Path
 
 from kindle_export_explorer import dataset
-from kindle_export_explorer.books import ExportError, ExportFiles, ExportPath
+from kindle_export_explorer.books import ExportError, ExportFiles
 from kindle_export_explorer.parser import (
     Rejected,
     RejectionReason,
@@ -22,7 +22,7 @@ from kindle_export_explorer.parser import (
     is_source_record,
     parser_for,
 )
-from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
+from kindle_export_explorer.paths import KINDLE_EXPORT_PATH, ExportPath
 
 type Row = Mapping[str, str]
 type SourceRecordParser = Callable[[Row], object]

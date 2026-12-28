@@ -13,9 +13,9 @@ from .books import (
     CanonicalKeyPredicate,
     ExportError,
     ExportFiles,
-    ExportPath,
     clean,
 )
+from .paths import ExportPath
 
 # Per-book reading record collection
 
