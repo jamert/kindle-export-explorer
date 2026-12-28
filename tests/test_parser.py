@@ -9,6 +9,7 @@ import pytest
 from kindle_export_explorer.parser import (
     ColumnNaming,
     FilenamePattern,
+    JSONParser,
     Rejected,
     RejectionReason,
     SourceFormat,
@@ -66,6 +67,34 @@ def test_csv_parser_reads_records_and_rejections_in_order() -> None:
         Book(7, ""),
     ]
     assert not stream.closed
+
+
+def test_json_parser_reads_one_object_and_preserves_record_rejections() -> None:
+    def parse(source: Mapping[str, object]) -> int | Rejected:
+        pages = source.get("pages")
+        if not isinstance(pages, int):
+            return Rejected(RejectionReason.FILTER)
+        return pages
+
+    parser = JSONParser(parse)
+    stream = StringIO('{\n  "pages": 42, "tags": ["book"]\n}')
+    source = {"pages": 42, "tags": ["book"]}
+    assert list(parser.rows(stream)) == [(1, source)]
+    stream.seek(0)
+    assert list(parser.read(stream)) == [parser(source)] == [42]
+    assert not stream.closed
+    assert list(parser.read(StringIO("{}"))) == [Rejected(RejectionReason.FILTER)]
+
+
+@pytest.mark.parametrize("text", ["", "{", "{}\n{}", "[]", "null", "42", '"book"'])
+def test_json_parser_rejects_malformed_or_non_object_documents(text: str) -> None:
+    def parse(source: Mapping[str, object]) -> int:
+        pytest.fail("invalid documents must not reach the record parser")
+
+    parser = JSONParser(parse)
+    rejection = Rejected(RejectionReason.CONVERSION)
+    assert list(parser.rows(StringIO(text))) == [(1, rejection)]
+    assert list(parser.read(StringIO(text))) == [rejection]
 
 
 def test_kebab_case_respects_explicit_column_names() -> None:

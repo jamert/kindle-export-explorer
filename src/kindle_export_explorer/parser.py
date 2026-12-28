@@ -4,6 +4,7 @@ Small internal framework for making parsers for source records.
 
 import csv
 import dataclasses
+import json
 from collections.abc import Callable, Iterator, Mapping
 from collections.abc import Set as AbstractSet
 from dataclasses import dataclass, fields, is_dataclass
@@ -16,6 +17,7 @@ __all__ = [
     "CSVParser",
     "ColumnNaming",
     "FilenamePattern",
+    "JSONParser",
     "Rejected",
     "RejectionReason",
     "SourceFormat",
@@ -63,6 +65,33 @@ class CSVParser[T]:
         """Yield one result per CSV row, including rejections."""
         for _, row in self.rows(stream):
             yield self(row)
+
+
+@dataclass(frozen=True, slots=True)
+class JSONParser[T]:
+    parse: Callable[[Mapping[str, object]], T | Rejected]
+
+    def __call__(self, source: Mapping[str, object]) -> T | Rejected:
+        return self.parse(source)
+
+    def rows(
+        self, stream: TextIO
+    ) -> Iterator[tuple[int, Mapping[str, object] | Rejected]]:
+        """Yield one JSON object or a decoding rejection at location 1."""
+        try:
+            source: object = json.load(stream)
+        except json.JSONDecodeError:
+            yield 1, Rejected(RejectionReason.CONVERSION)
+            return
+        if not isinstance(source, dict):
+            yield 1, Rejected(RejectionReason.CONVERSION)
+            return
+        yield 1, cast(dict[str, object], source)
+
+    def read(self, stream: TextIO) -> Iterator[T | Rejected]:
+        """Yield one result for the entire JSON document."""
+        for _, row in self.rows(stream):
+            yield row if isinstance(row, Rejected) else self(row)
 
 
 @dataclass(frozen=True, slots=True)
