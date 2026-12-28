@@ -167,17 +167,13 @@ class DigitalContentOwnershipSourceRecord:
         )
 
 
-class _MissingValue(Exception):
-    """A required JSON value is absent or null."""
-
-
-def required[T](value: object, convert: Callable[[str], T]) -> T:
-    """Convert a required JSON string without treating empty strings as missing."""
+def convert[T](value: object, converter: Callable[[str], T]) -> T | None:
+    """Convert a JSON string, preserving None for absent or null values."""
     if value is None:
-        raise _MissingValue
+        return None
     if not isinstance(value, str):
         raise TypeError("expected a JSON string")
-    return convert(value)
+    return converter(value)
 
 
 def parse_digital_content_ownership(
@@ -198,20 +194,20 @@ def parse_digital_content_ownership(
     try:
         raw_resource = source.get("resource")
         if raw_resource is None:
-            raise _MissingValue
+            return Rejected(RejectionReason.FILTER)
         if not isinstance(raw_resource, dict):
             raise TypeError("expected a resource object")
         resource = cast(dict[str, object], raw_resource)
 
         # Personal documents without an ASIN are reconstructed from DocumentMetadata.
-        asin = required(resource.get("ASIN"), ASIN)
-        resource_type = required(resource.get("resourceType"), ResourceType)
-        product_name = required(resource.get("Product Name"), str)
+        asin = convert(resource.get("ASIN"), ASIN)
+        resource_type = convert(resource.get("resourceType"), ResourceType)
+        product_name = convert(resource.get("Product Name"), str)
 
         # NOTE: data-based assumption that record always have at least one 'Download' right
         rights = source.get("rights")
         if rights is None:
-            raise _MissingValue
+            return Rejected(RejectionReason.FILTER)
         if not isinstance(rights, list):
             raise TypeError("expected a list of rights")
         for right in cast(list[object], rights):  # always non-empty in practice
@@ -221,28 +217,32 @@ def parse_digital_content_ownership(
             if download_right.get("rightType") == "Download":
                 break
         else:
-            raise _MissingValue
+            return Rejected(RejectionReason.FILTER)
 
-        acquired_date = required(
+        acquired_date = convert(
             download_right.get("acquiredDate"), datetime.fromisoformat
         )
         raw_origin = download_right.get("origin")
         if raw_origin is None:
-            raise _MissingValue
+            return Rejected(RejectionReason.FILTER)
         if not isinstance(raw_origin, dict):
             raise TypeError("expected an origin object")
         origin = cast(dict[str, object], raw_origin)
-        origin_type = required(origin.get("originType"), OriginType)
-    except _MissingValue:
-        return Rejected(RejectionReason.FILTER)
+        origin_type = convert(origin.get("originType"), OriginType)
+        content_download_start_date = _parse_content_download_start_date(
+            download_right.get("consumptions")
+        )
     except TypeError, ValueError:
         return Rejected(RejectionReason.CONVERSION)
 
-    content_download_start_date = _parse_content_download_start_date(
-        download_right.get("consumptions")
-    )
-    if isinstance(content_download_start_date, Rejected):
-        return content_download_start_date
+    if (
+        asin is None
+        or resource_type is None
+        or product_name is None
+        or acquired_date is None
+        or origin_type is None
+    ):
+        return Rejected(RejectionReason.FILTER)
 
     return DigitalContentOwnershipSourceRecord(
         resource_asin=asin,
@@ -254,27 +254,16 @@ def parse_digital_content_ownership(
     )
 
 
-def _parse_content_download_start_date(
-    consumptions: object,
-) -> datetime | None | Rejected:
+def _parse_content_download_start_date(consumptions: object) -> datetime | None:
     """Read the first Content consumption, even if it has no start date."""
     if consumptions is None:
         return None
     if not isinstance(consumptions, list):
-        return Rejected(RejectionReason.CONVERSION)
+        raise TypeError("expected a list of consumptions")
     for item in cast(list[object], consumptions):
         if not isinstance(item, dict):
-            return Rejected(RejectionReason.CONVERSION)
+            raise TypeError("expected a consumption object")
         consumption = cast(dict[str, object], item)
-        if consumption.get("resourceItemType") != "Content":
-            continue
-        start_date = consumption.get("startDate")
-        if start_date is None:
-            return None
-        if not isinstance(start_date, str):
-            return Rejected(RejectionReason.CONVERSION)
-        try:
-            return datetime.fromisoformat(start_date)
-        except ValueError:
-            return Rejected(RejectionReason.CONVERSION)
+        if consumption.get("resourceItemType") == "Content":
+            return convert(consumption.get("startDate"), datetime.fromisoformat)
     return None
