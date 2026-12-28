@@ -12,6 +12,7 @@ from types import NoneType, UnionType
 from typing import cast, dataclass_transform, get_args, get_type_hints
 
 __all__ = [
+    "CSVParser",
     "ColumnNaming",
     "Rejected",
     "RejectionReason",
@@ -26,7 +27,6 @@ __all__ = [
 
 type Cell = str | int | datetime | None
 type Converter = Callable[[str], Cell]
-type RecordParser[T] = Callable[[Mapping[str, str]], T | Rejected]
 
 CONVERTERS: dict[object, Converter] = {int: int, datetime: datetime.fromisoformat}
 
@@ -44,10 +44,18 @@ class SourceFormat(StrEnum):
 
 
 @dataclass(frozen=True, slots=True)
-class SourceRecordMetadata:
+class CSVParser[T]:
+    parse: Callable[[Mapping[str, str]], T | Rejected]
+
+    def __call__(self, row: Mapping[str, str]) -> T | Rejected:
+        return self.parse(row)
+
+
+@dataclass(frozen=True, slots=True)
+class SourceRecordMetadata[T]:
     filename_pattern: str
     format: SourceFormat
-    parser: RecordParser[object]
+    parser: CSVParser[T]
 
 
 METADATA_ATTR = "_source_record_metadata"
@@ -118,10 +126,9 @@ def format_for(record_type: type) -> SourceFormat:
     return _metadata_for(record_type).format
 
 
-def parser_for[T](record_type: type[T]) -> RecordParser[T]:
+def parser_for[T](record_type: type[T]) -> CSVParser[T]:
     """Return the parser built by @source_record for this record type."""
-    # The decorator stores a parser built for exactly this class.
-    return cast("RecordParser[T]", _metadata_for(record_type).parser)
+    return _metadata_for(record_type).parser
 
 
 def is_source_record(record_type: type) -> bool:
@@ -129,11 +136,12 @@ def is_source_record(record_type: type) -> bool:
     return isinstance(vars(record_type).get(METADATA_ATTR), SourceRecordMetadata)
 
 
-def _metadata_for(record_type: type) -> SourceRecordMetadata:
+def _metadata_for[T](record_type: type[T]) -> SourceRecordMetadata[T]:
     metadata: object = vars(record_type).get(METADATA_ATTR)
     if not isinstance(metadata, SourceRecordMetadata):
         raise TypeError(f"{record_type.__name__} must be decorated with @source_record")
-    return metadata
+    # The decorator stores a parser built for exactly this class.
+    return cast("SourceRecordMetadata[T]", metadata)
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,7 +174,7 @@ def _build_parser[T](
     record_type: type[T],
     column_naming: ColumnNaming,
     missing_markers: frozenset[str],
-) -> RecordParser[T]:
+) -> CSVParser[T]:
     """Build a parser for a CSV-based source record.
 
     The optional __prefilter__(row) sees all columns with whitespace stripped
@@ -259,4 +267,4 @@ def _build_parser[T](
 
         return record_type(**kwargs)
 
-    return parse
+    return CSVParser(parse)
