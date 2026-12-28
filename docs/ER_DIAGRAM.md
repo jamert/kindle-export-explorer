@@ -121,9 +121,9 @@ name when a book has multiple authors.
 Acquisition reconstruction is a separate pipeline in `acquisitions.py`:
 
 ```text
-KindleAcquisitionRecord ─┐
-PrintAcquisitionRecord ──┼─> AcquisitionCanonicalizationService ─> BookAcquisition
-DocumentAcquisitionRecord┘
+DigitalContentOwnershipSourceRecord ───┐
+CustomerRelationshipIndexSourceRecord ─┼─> AcquisitionCatalog ─> BookAcquisition
+DocumentMetadataSourceRecord ──────────┘
 ```
 
 `BookAcquisition` shares `CanonicalKey` with `BookCanonical` and contains chronological
@@ -134,6 +134,10 @@ DocumentAcquisitionRecord┘
 - `kindle_default_acquired` for dictionary and user-guide origins
 - `print_acquired` from ULI `Relationship Creation Date`
 - `document_created` from DocumentMetadata `EntryCreationDate`
+
+The catalog keeps distinct digital events by type and timestamp. Only ULI item
+owners without digital ownership contribute print events. For print books and
+personal documents, the catalog keeps the earliest event per key.
 
 The print timestamp indicates when ULI ownership was recorded; it is not guaranteed to
 be the retail transaction time. CustomerOrders has order identifiers but no timestamp,

@@ -1,13 +1,9 @@
 """Public API for Kindle export exploration and reconstruction."""
 
 from .acquisitions import (
-    AcquisitionCanonicalizationService,
     AcquisitionEvent,
     AcquisitionEventType,
     BookAcquisition,
-    DocumentAcquisitionRecord,
-    KindleAcquisitionRecord,
-    PrintAcquisitionRecord,
     reconstruct_acquisitions,
 )
 from .books import (
@@ -40,7 +36,6 @@ from .reading import (
 from .resolutions import ManualResolution, ReadStatus, ResolutionError
 
 __all__ = [
-    "AcquisitionCanonicalizationService",
     "AcquisitionEvent",
     "AcquisitionEventType",
     "Authors",
@@ -55,13 +50,10 @@ __all__ = [
     "DeviceReadingSessionRecord",
     "DeviceSessionsSummary",
     "DigitalOwnership",
-    "DocumentAcquisitionRecord",
     "DocumentRecord",
     "ExportError",
-    "KindleAcquisitionRecord",
     "KindleBookRecord",
     "ManualResolution",
-    "PrintAcquisitionRecord",
     "PrintBookRecord",
     "ReadStatus",
     "ReadingActionContainerRecord",
