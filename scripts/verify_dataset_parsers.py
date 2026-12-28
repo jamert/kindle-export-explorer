@@ -16,7 +16,6 @@ from pathlib import Path
 from kindle_export_explorer import dataset
 from kindle_export_explorer.books import ExportError, ExportFiles
 from kindle_export_explorer.parser import (
-    CSVParser,
     Rejected,
     RejectionReason,
     filename_pattern_for,
@@ -81,7 +80,7 @@ def declared_records() -> Iterator[type[object]]:
     ...     for name in ("Kindle.Reading-Sessions.1.csv", "reading-sessions.2.csv"):
     ...         _ = (root / name).write_text("pages\n42\n")
     ...     _ = (root / "Session.csv").write_text("pages\ninvalid\n")
-    ...     verify_dataset(ExportFiles(root), Session, parser_for(Session))
+    ...     verify_dataset(ExportFiles(root), Session)
     reading-sessions: 2 checked / 2 passed / 0 filtered / 0 failed
     True
     """
@@ -124,15 +123,14 @@ def _(value: str) -> bool:
     return value == value.strip(" ") and value.casefold() not in NA_MARKERS
 
 
-def verify_dataset[T](
-    files: ExportFiles, record_type: type[T], parser: CSVParser[T]
-) -> bool:
+def verify_dataset(files: ExportFiles, record_type: type[object]) -> bool:
     pattern = filename_pattern_for(record_type)
     paths = files.source(record_type)
     if not paths:
         print(f"{pattern.fragment}: no matching {pattern.suffix} files (skipped)")
         return True
 
+    parser = parser_for(record_type)
     checked = filtered = failed = 0
     examples: list[str] = []
     for path in paths:
@@ -249,30 +247,28 @@ def main() -> int:
     A parser exception or multiple bad fields still count as just one failed row.
     A short CSV row is padded with an empty string, which must not survive parsing:
 
-    >>> from collections.abc import Mapping
     >>> @source_record(filename_pattern="Probe")
     ... class ProbeSourceRecord:
-    ...     left: str | None
-    ...     right: str | None
-    >>> def parse_probe(row: Mapping[str, str]) -> ProbeSourceRecord | Rejected:
-    ...     if row.get("left") == "broken":
-    ...         raise ValueError("bad row")
-    ...     return ProbeSourceRecord(row.get("left"), row.get("right"))
+    ...     left: str
+    ...     right: str
+    ...     def __post_init__(self):
+    ...         if self.left == "broken":
+    ...             raise ValueError("bad row")
     >>> with TemporaryDirectory() as tmp:
     ...     path = Path(tmp)
     ...     _ = (path / "Probe.1.csv").write_text(
-    ...         'left,right\n\n" line 1\nline 2",trailing \nbroken,x\nok,ok\nNo Data\n'
+    ...         'left,right,note\n\nN/A,null,"line 1\nline 2"\nbroken,x\nok,ok\nNo Data\n'
     ...     )
     ...     _ = (path / "Probe.2.csv").write_text(
-    ...         "left,right\n fourth,x\n fifth,x\n sixth,x\n"
+    ...         "left,right\nUnknown,x\nNone,x\nUndefined,x\n"
     ...     )
-    ...     verify_dataset(ExportFiles(path), ProbeSourceRecord, CSVParser(parse_probe))
+    ...     verify_dataset(ExportFiles(path), ProbeSourceRecord)
     Probe: 7 checked / 1 passed / 0 filtered / 6 failed
-      Probe.1.csv:4: left=' line 1\nline 2', right='trailing '
+      Probe.1.csv:4: left='N/A', right='null'
       Probe.1.csv:5: ValueError: bad row
       Probe.1.csv:7: left='No Data', right=''
-      Probe.2.csv:2: left=' fourth'
-      Probe.2.csv:3: left=' fifth'
+      Probe.2.csv:2: left='Unknown'
+      Probe.2.csv:3: left='None'
     False
     """
     export_path = os.environ.get(KINDLE_EXPORT_PATH)
@@ -285,7 +281,7 @@ def main() -> int:
         passed = True
         record_types = sorted(declared_records(), key=lambda record: record.__name__)
         for record_type in record_types:
-            if not verify_dataset(files, record_type, parser_for(record_type)):
+            if not verify_dataset(files, record_type):
                 passed = False
     except (ExportError, OSError, UnicodeError, csv.Error) as exc:
         print(f"Cannot verify export: {exc}", file=sys.stderr)
