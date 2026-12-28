@@ -6,6 +6,7 @@ from kindle_export_explorer import books
 from kindle_export_explorer.dataset import (
     ASIN,
     AuthorASIN,
+    AutoMarkAsReadSourceRecord,
     BookRelationSourceRecord,
     CollectionRightsDatastoreSourceRecord,
     CustomerAuthorIdRelationshipSourceRecord,
@@ -313,6 +314,22 @@ def test_reading_insights_session_preserves_zero_duration_and_fractional_seconds
 def test_reading_insights_session_filters_unavailable_asin() -> None:
     parse = csv_parser_for(ReadingInsightsSessionSourceRecord)
     assert parse({"ASIN": "Not Available"}) == Rejected(RejectionReason.FILTER)
+
+
+def test_auto_mark_as_read_maps_active_asin_and_creation_timestamp() -> None:
+    parse = csv_parser_for(AutoMarkAsReadSourceRecord)
+    record = parse(
+        {
+            "active_ASIN": "BOOK000001",
+            "created_timestamp": "2024-01-01T10:05:05Z",
+            "content_type": "E-Book",
+        }
+    )
+    assert record == AutoMarkAsReadSourceRecord(
+        asin=ASIN("BOOK000001"),
+        created_at=datetime(2024, 1, 1, 10, 5, 5, tzinfo=UTC),
+        content_type="E-Book",
+    )
 
 
 def test_digital_ownership_uses_first_download_and_first_content_consumption() -> None:

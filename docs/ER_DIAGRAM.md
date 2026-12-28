@@ -155,7 +155,7 @@ DeviceReadingSessionRecord ──────────┐
 ReadingInsightsSessionSourceRecord ──┤
 WhispersyncRecord ───────────────────┤
 ReadingActionContainerSourceRecord ──┼─> BookReading (grouped by CanonicalKey)
-AutoMarkAsReadRecord ────────────────┤
+AutoMarkAsReadSourceRecord ──────────┤
 TitleCompletionRecord ───────────────┘
 ```
 

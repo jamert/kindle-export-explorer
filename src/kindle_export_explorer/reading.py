@@ -10,6 +10,7 @@ from pathlib import Path
 
 from .books import CanonicalKey, CanonicalKeyPredicate, clean
 from .dataset import (
+    AutoMarkAsReadSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
 )
@@ -48,7 +49,7 @@ class BookReading:
     reading_action_containers: list[ReadingActionContainerSourceRecord] = field(
         default_factory=lambda: [],
     )
-    auto_mark_as_read_records: list[AutoMarkAsReadRecord] = field(
+    auto_mark_as_read_records: list[AutoMarkAsReadSourceRecord] = field(
         default_factory=lambda: [],
     )
     completion_records: list[TitleCompletionRecord] = field(default_factory=lambda: [])
@@ -152,17 +153,6 @@ class WhispersyncRecord:
 
 
 @dataclass(frozen=True)
-class AutoMarkAsReadRecord:
-    asin: str
-    created_at: datetime | None
-    file_auto_marked_as_read: str
-    content_type: str
-    country: str
-    device_family: str
-    preferred_marketplace: str
-
-
-@dataclass(frozen=True)
 class TitleCompletionRecord:
     asin: str
     completed_on: date | None
@@ -197,7 +187,7 @@ class ReadingSourceCatalog:
     ) -> None:
         self._for_asin(record.asin).reading_action_containers.append(record)
 
-    def add_auto_mark_as_read(self, record: AutoMarkAsReadRecord) -> None:
+    def add_auto_mark_as_read(self, record: AutoMarkAsReadSourceRecord) -> None:
         self._for_asin(record.asin).auto_mark_as_read_records.append(record)
 
     def add_completion(self, record: TitleCompletionRecord) -> None:
@@ -306,26 +296,10 @@ def _assemble_reading_records(
         if predicate(CanonicalKey(asin=record.asin)):
             catalog.add_reading_action_container(record)
 
-    paths = files.named("autoMarkAsRead")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_asin_selected(row, "active_ASIN", predicate),
-    ):
-        asin = clean(row.get("active_ASIN"))
-        if not asin:
-            continue
-        catalog.add_auto_mark_as_read(
-            AutoMarkAsReadRecord(
-                asin=asin,
-                created_at=_parse_timestamp(row.get("created_timestamp")),
-                file_auto_marked_as_read=clean(row.get("file_auto_marked_as_read")),
-                content_type=clean(row.get("content_type")),
-                country=clean(row.get("country")),
-                device_family=clean(row.get("device_family")),
-                preferred_marketplace=clean(row.get("preferred_marketplace")),
-            ),
-        )
+    recognized |= bool(files.source(AutoMarkAsReadSourceRecord))
+    for record in files.records(AutoMarkAsReadSourceRecord):
+        if predicate(CanonicalKey(asin=record.asin)):
+            catalog.add_auto_mark_as_read(record)
 
     paths = files.named("UserUniqueTitlesCompleted")
     recognized |= bool(paths)

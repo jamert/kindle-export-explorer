@@ -6,6 +6,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from kindle_export_explorer import (
+    AutoMarkAsReadSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
     reconstruct_reading,
@@ -231,8 +232,13 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     write_csv(
         tmp_path,
         "Kindle.Devices.autoMarkAsRead/Kindle.Devices.autoMarkAsRead.csv",
-        ["active_ASIN", "created_timestamp", "file_auto_marked_as_read"],
-        [["BOOK000001", "2024-01-01T10:05:05Z", "BOOK000001"]],
+        [
+            "active_ASIN",
+            "created_timestamp",
+            "content_type",
+            "file_auto_marked_as_read",
+        ],
+        [["BOOK000001", "2024-01-01T10:05:05Z", "E-Book", "BOOK000001"]],
     )
     write_csv(
         tmp_path,
@@ -309,6 +315,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert action.entry_point == "Reach end of book"
     assert action.display_end == datetime(2024, 1, 1, 10, 5, 3, tzinfo=UTC)
     assert len(book.auto_mark_as_read_records) == 1
+    assert isinstance(book.auto_mark_as_read_records[0], AutoMarkAsReadSourceRecord)
     assert len(book.completion_records) == 1
     assert book.completion_records[0].completed_on == date(2024, 1, 1)
     assert book.completion_records[0].completion_type == "AUTOMATIC"
@@ -366,6 +373,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
             "reading_action_display": "Before you go BSE",
             "entry_point": "Reach end of book",
         }
+    ]
+    assert output["auto_mark_as_read_records"] == [
+        {"created_at": "2024-01-01T10:05:05Z", "content_type": "E-Book"}
     ]
     assert output["completion_records"][0]["completed_on"] == "2024-01-01"
     assert "product_name" not in output["completion_records"][0]

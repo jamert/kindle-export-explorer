@@ -157,6 +157,13 @@ class ReadingInsightsSessionSourceRecord:
     total_reading_millis: int = field(metadata=col("total_reading_milliseconds"))
 
 
+@csv_source_record(filename_pattern="autoMarkAsRead")
+class AutoMarkAsReadSourceRecord:
+    asin: ASIN = field(metadata=col("active_ASIN"))
+    created_at: datetime = field(metadata=col("created_timestamp"))
+    content_type: str
+
+
 class ResourceType(StrEnum):
     KINDLE_EBOOK = "KindleEBook"
     KINDLE_EBOOK_SAMPLE = "KindleEBookSample"

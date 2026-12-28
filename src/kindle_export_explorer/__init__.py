@@ -21,12 +21,12 @@ from .books import (
     reconstruct_books,
 )
 from .dataset import (
+    AutoMarkAsReadSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
 )
 from .export import ExportError
 from .reading import (
-    AutoMarkAsReadRecord,
     BookReading,
     DeviceReadingSessionRecord,
     DeviceSessionsSummary,
@@ -41,7 +41,7 @@ __all__ = [
     "AcquisitionEvent",
     "AcquisitionEventType",
     "Authors",
-    "AutoMarkAsReadRecord",
+    "AutoMarkAsReadSourceRecord",
     "BookAcquisition",
     "BookCanonical",
     "BookMetadata",
