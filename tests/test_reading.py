@@ -11,6 +11,7 @@ from kindle_export_explorer import (
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
     TitleCompletionSourceRecord,
+    WhispersyncSourceRecord,
     reconstruct_reading,
 )
 from kindle_export_explorer.cli import overview as overview_main
@@ -166,7 +167,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         [
             [
                 "BOOK000001",
-                "",
+                "Not Available",
                 "kindle.last_read",
                 "EBSP",
                 "2024-01-01T10:05:00Z",
@@ -176,7 +177,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
             ],
             [
                 "BOOK000001",
-                "",
+                "Not Available",
                 "kindle.most_recent_read",
                 "EBSP",
                 "2023-12-31T12:00:00Z",
@@ -186,9 +187,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
             ],
             [
                 "BOOK000001",
-                "",
+                "Not Available",
                 "kindle.most_recent_read",
-                "EBSP",
+                "EBOK",
                 "2024-01-01T12:00:00Z",
                 "2024-01-02T13:00:00Z",
                 "2024-01-02T13:00:01Z",
@@ -196,7 +197,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
             ],
             [
                 "BOOK000001",
-                "",
+                "Not Available",
                 "kindle.highlight",
                 "EBSP",
                 "2024-01-01T10:03:00Z",
@@ -205,16 +206,25 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
                 "No",
             ],
             [
-                "",
+                "Not Available",
                 "DOC-ID",
-                "kindle.most_recent_read",
+                "kindle.last_read",
                 "PDOC",
                 "2023-01-01T00:00:00Z",
                 "2023-01-02T00:00:00Z",
                 "2023-01-02T00:00:01Z",
                 "Yes",
             ],
-            ["", "unmatched-uuid", "kindle.last_read", "EBOK", "", "", "", "No"],
+            [
+                "Not Available",
+                "unmatched-uuid",
+                "kindle.last_read",
+                "EBOK",
+                "",
+                "",
+                "",
+                "No",
+            ],
         ],
     )
     write_csv(
@@ -304,7 +314,12 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         tzinfo=UTC,
     )
     assert len(book.whispersync_records) == 3
-    assert book.whispersync_records[0].content_type == "EBSP"
+    assert isinstance(book.whispersync_records[0], WhispersyncSourceRecord)
+    assert [r.content_type for r in book.whispersync_records] == [
+        "EBSP",
+        "EBSP",
+        "EBOK",
+    ]
     assert book.whispersync_record_summary.start == datetime(
         2023,
         12,
@@ -334,6 +349,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
 
     document = by_key["document:DOC-ID"]
     assert len(document.whispersync_records) == 1
+    assert document.whispersync_record_summary.start is None
+    assert document.whispersync_record_summary.end is None
+    assert document.whispersync_record_summary.dates_unique == 0
     assert not document.device_sessions
     assert document.device_sessions_summary is None
 
@@ -374,9 +392,13 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
         "dates_unique": 2,
     }
     assert len(output["whispersync_records"]) == 3
-    assert "asin" not in output["whispersync_records"][0]
-    assert "non_asin" not in output["whispersync_records"][0]
-    assert "third_party_device" not in output["whispersync_records"][0]
+    assert output["whispersync_records"][0] == {
+        "annotation_type": "kindle.last_read",
+        "content_type": "EBSP",
+        "creation_date": "2024-01-01T10:05:00Z",
+        "customer_modified_date": "2024-01-01T10:05:01Z",
+        "last_updated_date": "2024-01-01T10:05:02Z",
+    }
     assert output["reading_action_containers"] == [
         {
             "created_at": "2024-01-01T10:05:03Z",

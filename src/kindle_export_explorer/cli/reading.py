@@ -16,13 +16,7 @@ from ..formatting import format_datetime
 from ..reading import BookReading, reconstruct_reading
 from .utils import keys_predicate
 
-_OMITTED_RECORD_FIELDS = {
-    "asin",
-    "device_serial_number",
-    "non_asin",
-    "product_name",
-    "third_party_device",
-}
+_OMITTED_RECORD_FIELDS = {"asin", "non_asin"}
 
 
 @click.command(context_settings={"help_option_names": ["-h", "--help"]})

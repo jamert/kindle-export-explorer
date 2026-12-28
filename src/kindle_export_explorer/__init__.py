@@ -26,12 +26,12 @@ from .dataset import (
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
     TitleCompletionSourceRecord,
+    WhispersyncSourceRecord,
 )
 from .export import ExportError
 from .reading import (
     BookReading,
     DeviceSessionsSummary,
-    WhispersyncRecord,
     WhispersyncRecordSummary,
     reconstruct_reading,
 )
@@ -63,8 +63,8 @@ __all__ = [
     "ResolutionError",
     "Series",
     "TitleCompletionSourceRecord",
-    "WhispersyncRecord",
     "WhispersyncRecordSummary",
+    "WhispersyncSourceRecord",
     "reconstruct_acquisitions",
     "reconstruct_books",
     "reconstruct_reading",

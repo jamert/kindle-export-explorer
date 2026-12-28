@@ -75,8 +75,28 @@ def _make_export(root: Path) -> None:
     _write_csv(
         root,
         "Digital.Content.Whispersync/whispersync.csv",
-        ["ASIN", "Annotation Type", "Customer modified date on device", "Is Deleted"],
-        [["BOOK000001", "kindle.most_recent_read", "2025-02-01T10:05:00Z", "No"]],
+        [
+            "ASIN",
+            "Non ASIN",
+            "Annotation Type",
+            "ContentType",
+            "Creation Date",
+            "Customer modified date on device",
+            "LastUpdatedDate",
+            "Is Deleted",
+        ],
+        [
+            [
+                "BOOK000001",
+                "Not Available",
+                "kindle.most_recent_read",
+                "EBOK",
+                "2025-02-01T10:00:00Z",
+                "2025-02-01T10:05:00Z",
+                "2025-02-01T10:05:02Z",
+                "No",
+            ],
+        ],
     )
 
 

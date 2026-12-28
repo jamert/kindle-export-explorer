@@ -2,21 +2,22 @@
 
 from __future__ import annotations
 
-import csv
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 
-from .books import CanonicalKey, CanonicalKeyPredicate, clean
+from .books import CanonicalKey, CanonicalKeyPredicate
 from .dataset import (
     AutoMarkAsReadSourceRecord,
     DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
+    ReadingAnnotationType,
     ReadingInsightsSessionSourceRecord,
     TitleCompletionSourceRecord,
+    WhispersyncSourceRecord,
 )
-from .export import ExportError, ExportFiles, ExportPath
+from .export import ExportError, ExportFiles
 
 # Per-book reading record collection
 
@@ -47,7 +48,9 @@ class BookReading:
     insights_sessions: list[ReadingInsightsSessionSourceRecord] = field(
         default_factory=lambda: [],
     )
-    whispersync_records: list[WhispersyncRecord] = field(default_factory=lambda: [])
+    whispersync_records: list[WhispersyncSourceRecord] = field(
+        default_factory=lambda: [],
+    )
     reading_action_containers: list[ReadingActionContainerSourceRecord] = field(
         default_factory=lambda: [],
     )
@@ -78,23 +81,16 @@ class BookReading:
         records = [
             record
             for record in self.whispersync_records
-            if record.annotation_type == "kindle.most_recent_read"
+            if record.annotation_type is ReadingAnnotationType.MOST_RECENT_READ
         ]
-        creation_dates = [
-            record.creation_date for record in records if record.creation_date
-        ]
-        modified_dates = [
-            record.customer_modified_date
-            for record in records
-            if record.customer_modified_date
-        ]
-        start = min(creation_dates, default=None)
-        unique_dates = {value.date() for value in modified_dates}
+        start = min((r.creation_date for r in records), default=None)
+        end = max((r.customer_modified_date for r in records), default=None)
+        unique_dates = {r.customer_modified_date.date() for r in records}
         if start is not None:
             unique_dates.add(start.date())
         return WhispersyncRecordSummary(
             start=start,
-            end=max(modified_dates, default=None),
+            end=end,
             dates_unique=len(unique_dates),
         )
 
@@ -113,23 +109,6 @@ def reconstruct_reading(
     return sorted(catalog.records(), key=lambda reading: str(reading.key))
 
 
-# Source-specific reading records
-
-
-@dataclass(frozen=True)
-class WhispersyncRecord:
-    asin: str
-    non_asin: str
-    annotation_type: str
-    content_type: str
-    creation_date: datetime | None
-    customer_modified_date: datetime | None
-    last_updated_date: datetime | None
-    product_name: str
-    device_serial_number: str
-    third_party_device: str
-
-
 # Source record collection
 
 
@@ -146,7 +125,7 @@ class ReadingSourceCatalog:
     def add_whispersync(
         self,
         key: CanonicalKey,
-        record: WhispersyncRecord,
+        record: WhispersyncSourceRecord,
     ) -> None:
         self._for_key(key).whispersync_records.append(record)
 
@@ -183,11 +162,6 @@ def _humanize_millis(value: int) -> str:
 
 # Export parsing details
 
-_READING_ANNOTATION_TYPES = {
-    "kindle.last_read",
-    "kindle.most_recent_read",
-}
-
 
 def _accept_key(key: CanonicalKey) -> bool:
     return True
@@ -211,33 +185,14 @@ def _assemble_reading_records(
         if predicate(CanonicalKey(asin=record.asin)):
             catalog.add_insights_session(record)
 
-    paths = files.named("whispersync")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_key_selected(row, predicate),
-    ):
-        key = _whispersync_key(row)
-        annotation_type = clean(row.get("Annotation Type"))
-        if key is None or annotation_type not in _READING_ANNOTATION_TYPES:
-            continue
-        catalog.add_whispersync(
-            key,
-            WhispersyncRecord(
-                asin=clean(row.get("ASIN")),
-                non_asin=clean(row.get("Non ASIN")),
-                annotation_type=annotation_type,
-                content_type=clean(row.get("ContentType")),
-                creation_date=_parse_timestamp(row.get("Creation Date")),
-                customer_modified_date=_parse_timestamp(
-                    row.get("Customer modified date on device"),
-                ),
-                last_updated_date=_parse_timestamp(row.get("LastUpdatedDate")),
-                product_name=clean(row.get("Product Name")),
-                device_serial_number=clean(row.get("Device Serial Number")),
-                third_party_device=clean(row.get("Third Party Device")),
-            ),
-        )
+    recognized |= bool(files.source(WhispersyncSourceRecord))
+    for record in files.records(WhispersyncSourceRecord):
+        if record.asin is not None:
+            key = CanonicalKey(asin=record.asin)
+        else:
+            key = CanonicalKey(document_id=record.non_asin)
+        if predicate(key):
+            catalog.add_whispersync(key, record)
 
     recognized |= bool(files.source(ReadingActionContainerSourceRecord))
     for record in files.records(ReadingActionContainerSourceRecord):
@@ -257,46 +212,3 @@ def _assemble_reading_records(
     if not recognized:
         raise ExportError(f"no recognized Kindle reading files found in {root}")
     return catalog
-
-
-def _csv_rows(
-    paths: list[ExportPath],
-    predicate: Callable[[dict[str, str]], bool] | None = None,
-) -> Iterator[dict[str, str]]:
-    for path in paths:
-        try:
-            with path.open(encoding="utf-8-sig", newline="") as stream:
-                for row in csv.DictReader(stream, restval=""):
-                    if predicate is None or predicate(row):
-                        yield row
-        except (OSError, UnicodeError, csv.Error) as exc:
-            raise ExportError(f"cannot read {path}: {exc}") from exc
-
-
-def _row_key_selected(
-    row: dict[str, str],
-    predicate: CanonicalKeyPredicate,
-) -> bool:
-    key = _whispersync_key(row)
-    return key is not None and predicate(key)
-
-
-def _whispersync_key(row: dict[str, str]) -> CanonicalKey | None:
-    asin = clean(row.get("ASIN"))
-    if asin:
-        return CanonicalKey(asin=asin)
-    if clean(row.get("ContentType")).casefold() == "pdoc":
-        document_id = clean(row.get("Non ASIN"))
-        if document_id:
-            return CanonicalKey(document_id=document_id)
-    return None
-
-
-def _parse_timestamp(value: object) -> datetime | None:
-    timestamp = clean(value)
-    if not timestamp:
-        return None
-    try:
-        return datetime.fromisoformat(timestamp)
-    except ValueError:
-        return None

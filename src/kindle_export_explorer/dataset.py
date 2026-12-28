@@ -156,6 +156,42 @@ class DeviceReadingSessionSourceRecord:
     number_of_page_flips: int = field(metadata=col(missing=""))
 
 
+class ReadingAnnotationType(StrEnum):
+    LAST_READ = "kindle.last_read"
+    MOST_RECENT_READ = "kindle.most_recent_read"
+
+
+@csv_source_record(
+    filename_pattern="whispersync",
+    column_naming=ColumnNaming.CAPITALIZED,
+)
+class WhispersyncSourceRecord:
+    @staticmethod
+    def __prefilter__(row: Mapping[str, str]) -> bool:
+        # Deleted annotations still provide historical reading evidence.
+        if row.get("Annotation Type") not in ReadingAnnotationType:
+            return False
+        if row.get("ASIN") not in (None, "Not Available"):
+            return True
+
+        # Only PDOC non-ASIN identifiers correspond to personal documents.
+        return row.get("ContentType") == "PDOC" and row.get("Non ASIN") not in (
+            None,
+            "",
+            "Not Available",
+        )
+
+    asin: ASIN | None = field(metadata=col("ASIN", missing="Not Available"))
+    non_asin: str | None = field(metadata=col("Non ASIN", missing="Not Available"))
+    annotation_type: ReadingAnnotationType
+    content_type: str = field(metadata=col("ContentType"))
+    creation_date: datetime
+    customer_modified_date: datetime = field(
+        metadata=col("Customer modified date on device"),
+    )
+    last_updated_date: datetime = field(metadata=col("LastUpdatedDate"))
+
+
 @csv_source_record(filename_pattern="ReadingActionsContainers")
 class ReadingActionContainerSourceRecord:
     asin: ASIN = field(metadata=col("ASIN", missing="Not Available"))

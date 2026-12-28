@@ -19,9 +19,11 @@ from kindle_export_explorer.dataset import (
     OriginType,
     OwnershipType,
     ReadingActionContainerSourceRecord,
+    ReadingAnnotationType,
     ReadingInsightsSessionSourceRecord,
     ResourceType,
     TitleCompletionSourceRecord,
+    WhispersyncSourceRecord,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
 from tests.parser_helpers import csv_parser_for, json_parser_for
@@ -309,6 +311,79 @@ def test_device_reading_session_filters_unsupported_or_incomplete_rows(
         }
     )
     assert record == Rejected(RejectionReason.FILTER)
+
+
+@pytest.fixture
+def whispersync_row() -> dict[str, str]:
+    return {
+        "ASIN": "BOOK000001",
+        "Non ASIN": "Not Available",
+        "Annotation Type": "kindle.most_recent_read",
+        "ContentType": "EBOK",
+        "Creation Date": "2024-01-01T10:00:00Z",
+        "Customer modified date on device": "2024-01-02T10:05:00Z",
+        "LastUpdatedDate": "2024-01-02T10:05:02Z",
+        "Is Deleted": "No",
+    }
+
+
+def test_whispersync_keeps_deleted_reading_history(
+    whispersync_row: dict[str, str],
+) -> None:
+    parse = csv_parser_for(WhispersyncSourceRecord)
+    record = parse({**whispersync_row, "Is Deleted": "Yes"})
+    assert record == WhispersyncSourceRecord(
+        asin=ASIN("BOOK000001"),
+        non_asin=None,
+        annotation_type=ReadingAnnotationType.MOST_RECENT_READ,
+        content_type="EBOK",
+        creation_date=datetime(2024, 1, 1, 10, tzinfo=UTC),
+        customer_modified_date=datetime(2024, 1, 2, 10, 5, tzinfo=UTC),
+        last_updated_date=datetime(2024, 1, 2, 10, 5, 2, tzinfo=UTC),
+    )
+
+
+def test_whispersync_accepts_personal_document_ids(
+    whispersync_row: dict[str, str],
+) -> None:
+    parse = csv_parser_for(WhispersyncSourceRecord)
+    record = parse(
+        {
+            **whispersync_row,
+            "ASIN": "Not Available",
+            "Non ASIN": "DOC-ID",
+            "ContentType": "PDOC",
+            "Annotation Type": "kindle.last_read",
+        }
+    )
+    assert isinstance(record, WhispersyncSourceRecord)
+    assert record.asin is None
+    assert record.non_asin == "DOC-ID"
+    assert record.annotation_type is ReadingAnnotationType.LAST_READ
+
+
+@pytest.mark.parametrize(
+    "overrides",
+    [
+        {"Annotation Type": "kindle.continuous_read"},
+        {"Annotation Type": "kindle.highlight"},
+        {"ASIN": "Not Available", "Non ASIN": "unmatched-uuid", "ContentType": "EBOK"},
+        {"ASIN": "Not Available", "Non ASIN": "unmatched-uuid", "ContentType": "PSNL"},
+        {"ASIN": "Not Available", "ContentType": "PDOC"},
+    ],
+)
+def test_whispersync_filters_unrelated_or_unidentified_rows(
+    whispersync_row: dict[str, str], overrides: dict[str, str]
+) -> None:
+    parse = csv_parser_for(WhispersyncSourceRecord)
+    assert parse({**whispersync_row, **overrides}) == Rejected(RejectionReason.FILTER)
+
+
+def test_whispersync_rejects_malformed_asin(whispersync_row: dict[str, str]) -> None:
+    parse = csv_parser_for(WhispersyncSourceRecord)
+    assert parse({**whispersync_row, "ASIN": "SHORT"}) == Rejected(
+        RejectionReason.CONVERSION
+    )
 
 
 def test_reading_action_container_maps_creation_and_missing_display_end() -> None:
