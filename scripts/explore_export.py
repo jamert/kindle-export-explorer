@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO, cast
 
-from kindle_export_explorer.books import clean
 from kindle_export_explorer.export import (
     ExportFiles,
     ExportPath,
@@ -66,7 +65,7 @@ class ColumnProfile:
     examples: list[str] = field(default_factory=lambda: [])
 
     def add_record_values(self, values: Iterable[object]) -> None:
-        nonempty = [value for value in (clean(value) for value in values) if value]
+        nonempty = [value for value in (_clean(value) for value in values) if value]
         if not nonempty:
             return
         self.populated_records += 1
@@ -90,6 +89,12 @@ class DatasetProfile:
         self.record_count += 1
         for name, values in record.items():
             self.columns.setdefault(name, ColumnProfile()).add_record_values(values)
+
+
+def _clean(value: object) -> str:
+    text = "" if value is None else str(value).strip()
+    missing = ("not available", "not applicable", "null", "none")
+    return "" if text.casefold() in missing else text
 
 
 def _flatten_json(value: object, prefix: str = "") -> dict[str, list[object]]:

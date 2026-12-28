@@ -11,7 +11,6 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
-from kindle_export_explorer.books import clean
 from kindle_export_explorer.export import ExportFiles, ExportPath, resolve_export_path
 
 _ANNOTATION_TYPES = (
@@ -45,12 +44,12 @@ def main(argv: list[str] | None = None) -> None:
 
     updates: dict[datetime, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
     for row in _csv_rows(paths):
-        annotation_type = clean(row.get("Annotation Type"))
-        asin = clean(row.get("ASIN"))
+        annotation_type = _clean(row.get("Annotation Type"))
+        asin = _clean(row.get("ASIN"))
         timestamp = _parse_timestamp(row.get("Customer modified date on device"))
         if annotation_type not in _ANNOTATION_TYPES or not asin or timestamp is None:
             continue
-        if args.active_only and clean(row.get("Is Deleted")).casefold() == "yes":
+        if args.active_only and _clean(row.get("Is Deleted")).casefold() == "yes":
             continue
         updates[timestamp][annotation_type].add(asin)
 
@@ -84,6 +83,12 @@ def main(argv: list[str] | None = None) -> None:
         )
 
 
+def _clean(value: object) -> str:
+    text = "" if value is None else str(value).strip()
+    missing = ("not available", "not applicable", "null", "none")
+    return "" if text.casefold() in missing else text
+
+
 def _csv_rows(paths: list[ExportPath]) -> Iterator[dict[str, str]]:
     for path in paths:
         with path.open(encoding="utf-8-sig", newline="") as stream:
@@ -91,7 +96,7 @@ def _csv_rows(paths: list[ExportPath]) -> Iterator[dict[str, str]]:
 
 
 def _parse_timestamp(value: object) -> datetime | None:
-    timestamp = clean(value)
+    timestamp = _clean(value)
     if not timestamp:
         return None
     try:
