@@ -176,6 +176,21 @@ def convert[T](value: object, converter: Callable[[str], T]) -> T | None:
     return converter(value)
 
 
+def first_matching(items: object, *, key: str, value: str) -> Mapping[str, object]:
+    """Return the first matching JSON object, or an empty mapping if absent."""
+    if items is None:
+        return {}
+    if not isinstance(items, list):
+        raise TypeError("expected a JSON array")
+    for item in cast(list[object], items):
+        if not isinstance(item, dict):
+            raise TypeError("expected a JSON object")
+        candidate = cast(dict[str, object], item)
+        if candidate.get(key) == value:
+            return candidate
+    return {}
+
+
 def parse_digital_content_ownership(
     source: Mapping[str, object],
 ) -> DigitalContentOwnershipSourceRecord | Rejected:
@@ -205,32 +220,23 @@ def parse_digital_content_ownership(
         product_name = convert(resource.get("Product Name"), str)
 
         # NOTE: data-based assumption that record always have at least one 'Download' right
-        rights = source.get("rights")
-        if rights is None:
-            return Rejected(RejectionReason.FILTER)
-        if not isinstance(rights, list):
-            raise TypeError("expected a list of rights")
-        for right in cast(list[object], rights):  # always non-empty in practice
-            if not isinstance(right, dict):
-                raise TypeError("expected a right object")
-            download_right = cast(dict[str, object], right)
-            if download_right.get("rightType") == "Download":
-                break
-        else:
-            return Rejected(RejectionReason.FILTER)
-
-        acquired_date = convert(
-            download_right.get("acquiredDate"), datetime.fromisoformat
+        download = first_matching(
+            source.get("rights"), key="rightType", value="Download"
         )
-        raw_origin = download_right.get("origin")
+        acquired_date = convert(download.get("acquiredDate"), datetime.fromisoformat)
+        raw_origin = download.get("origin")
         if raw_origin is None:
             return Rejected(RejectionReason.FILTER)
         if not isinstance(raw_origin, dict):
             raise TypeError("expected an origin object")
         origin = cast(dict[str, object], raw_origin)
         origin_type = convert(origin.get("originType"), OriginType)
-        content_download_start_date = _parse_content_download_start_date(
-            download_right.get("consumptions")
+
+        content = first_matching(
+            download.get("consumptions"), key="resourceItemType", value="Content"
+        )
+        content_download_start_date = convert(
+            content.get("startDate"), datetime.fromisoformat
         )
     except TypeError, ValueError:
         return Rejected(RejectionReason.CONVERSION)
@@ -252,18 +258,3 @@ def parse_digital_content_ownership(
         rights_origin_type=origin_type,
         content_download_start_date=content_download_start_date,
     )
-
-
-def _parse_content_download_start_date(consumptions: object) -> datetime | None:
-    """Read the first Content consumption, even if it has no start date."""
-    if consumptions is None:
-        return None
-    if not isinstance(consumptions, list):
-        raise TypeError("expected a list of consumptions")
-    for item in cast(list[object], consumptions):
-        if not isinstance(item, dict):
-            raise TypeError("expected a consumption object")
-        consumption = cast(dict[str, object], item)
-        if consumption.get("resourceItemType") == "Content":
-            return convert(consumption.get("startDate"), datetime.fromisoformat)
-    return None
