@@ -15,6 +15,7 @@ from typing import TextIO, cast, dataclass_transform, get_args, get_type_hints
 __all__ = [
     "CSVParser",
     "ColumnNaming",
+    "FilenamePattern",
     "Rejected",
     "RejectionReason",
     "SourceFormat",
@@ -122,9 +123,18 @@ def _make_string_set(value: object) -> frozenset[str]:
     return frozenset(markers)
 
 
-def filename_pattern_for(record_type: type) -> str:
-    """Return the case-insensitive filename fragment for a source record."""
-    return _metadata_for(record_type).filename_pattern
+@dataclass(frozen=True, slots=True)
+class FilenamePattern:
+    fragment: str
+    suffix: str
+
+
+def filename_pattern_for(record_type: type[object]) -> FilenamePattern:
+    """Return the filename fragment and suffix for a source record."""
+    metadata = _metadata_for(record_type)
+    return FilenamePattern(
+        fragment=metadata.filename_pattern, suffix=metadata.format.value
+    )
 
 
 def format_for(record_type: type) -> SourceFormat:

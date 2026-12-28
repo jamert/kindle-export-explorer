@@ -1029,8 +1029,9 @@ class ExportFiles:
         return _relative_path(self.root, path)
 
     def source(self, record_type: type) -> list[ExportPath]:
-        """Find the CSV files for a source record type."""
-        return self.named(filename_pattern_for(record_type))
+        """Find the files matching a source record's filename pattern."""
+        pattern = filename_pattern_for(record_type)
+        return self.named(pattern.fragment, pattern.suffix)
 
     def records[T](self, record_type: type[T]) -> Iterator[T]:
         """Yield accepted records from all matching CSV files, skipping rejected rows."""

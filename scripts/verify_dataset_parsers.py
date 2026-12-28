@@ -151,10 +151,10 @@ def _csv_rows(path: ExportPath) -> Iterator[tuple[str, Row]]:
 def verify_dataset(
     files: ExportFiles, record_type: type, parse: SourceRecordParser
 ) -> bool:
-    name = filename_pattern_for(record_type)
+    pattern = filename_pattern_for(record_type)
     paths = files.source(record_type)
     if not paths:
-        print(f"{name}: no matching CSV files (skipped)")
+        print(f"{pattern.fragment}: no matching {pattern.suffix} files (skipped)")
         return True
 
     checked = filtered = failed = 0
@@ -182,7 +182,7 @@ def verify_dataset(
 
     passed = checked - filtered - failed
     print(
-        f"{name}: {checked} checked / {passed} passed / "
+        f"{pattern.fragment}: {checked} checked / {passed} passed / "
         f"{filtered} filtered / {failed} failed"
     )
     for example in examples:
@@ -258,10 +258,11 @@ def main() -> int:
     ...         patch.dict(os.environ, {KINDLE_EXPORT_PATH: tmp}),
     ...         patch(f"{__name__}.dataset", synthetic),
     ...     ):
+    ...         _ = (Path(tmp) / "Inventory.json").write_text("{}")
     ...         main()
     ...         _ = (Path(tmp) / "Inventory.csv").write_text("units\ninvalid\n2\n")
     ...         main()
-    Inventory: no matching CSV files (skipped)
+    Inventory: no matching .csv files (skipped)
     0
     Inventory: 2 checked / 1 passed / 0 filtered / 1 failed
       Inventory.csv:2: Rejected: conversion

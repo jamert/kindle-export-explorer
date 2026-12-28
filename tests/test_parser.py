@@ -8,6 +8,7 @@ import pytest
 
 from kindle_export_explorer.parser import (
     ColumnNaming,
+    FilenamePattern,
     Rejected,
     RejectionReason,
     SourceFormat,
@@ -75,7 +76,9 @@ def test_source_record_keeps_metadata_separate_from_frozen_slotted_fields() -> N
 
     book = parser_for(Book)({"filename_pattern": "value"})
     assert book == Book("value")
-    assert filename_pattern_for(Book) == "Books"
+    assert filename_pattern_for(Book) == FilenamePattern(
+        fragment="Books", suffix=".csv"
+    )
     assert format_for(Book) is SourceFormat.CSV
     assert not hasattr(book, "__dict__")
     pytest.raises(FrozenInstanceError, setattr, book, "filename_pattern", "other")
