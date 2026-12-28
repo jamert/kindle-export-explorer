@@ -257,7 +257,11 @@ def test_reconstructs_default_kindle_acquisition(tmp_path: Path) -> None:
     (ownership / "Digital.Content.Ownership.1.json").write_text(
         json.dumps(
             {
-                "resource": {"ASIN": "DICTIONARY"},
+                "resource": {
+                    "ASIN": "DICTIONARY",
+                    "resourceType": "KindleEBook",
+                    "Product Name": "Kindle Dictionary",
+                },
                 "rights": [
                     {
                         "rightType": "Download",

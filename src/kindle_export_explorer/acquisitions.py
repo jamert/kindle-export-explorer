@@ -2,22 +2,24 @@
 
 from __future__ import annotations
 
-import json
 from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import cast
 
 from .books import (
     CanonicalKey,
     CanonicalKeyPredicate,
     ExportError,
     ExportFiles,
-    clean,
 )
-from .dataset import CustomerRelationshipIndexSourceRecord, DocumentMetadataSourceRecord
+from .dataset import (
+    CustomerRelationshipIndexSourceRecord,
+    DigitalContentOwnershipSourceRecord,
+    DocumentMetadataSourceRecord,
+    OriginType,
+)
 
 # Canonical acquisition model
 
@@ -214,10 +216,10 @@ class AcquisitionSourceCatalog:
 # Export parsing details
 
 _ORIGIN_EVENT_TYPES = {
-    "sample": AcquisitionEventType.SAMPLE_ACQUIRED,
-    "purchase": AcquisitionEventType.KINDLE_PURCHASED,
-    "kindledictionary": AcquisitionEventType.KINDLE_DEFAULT_ACQUIRED,
-    "kindleuserguide": AcquisitionEventType.KINDLE_DEFAULT_ACQUIRED,
+    OriginType.SAMPLE: AcquisitionEventType.SAMPLE_ACQUIRED,
+    OriginType.PURCHASE: AcquisitionEventType.KINDLE_PURCHASED,
+    OriginType.KINDLE_DICTIONARY: AcquisitionEventType.KINDLE_DEFAULT_ACQUIRED,
+    OriginType.KINDLE_USER_GUIDE: AcquisitionEventType.KINDLE_DEFAULT_ACQUIRED,
 }
 
 
@@ -234,51 +236,22 @@ def _assemble_acquisition_records(
     recognized = False
     kindle_asins: set[str] = set()
 
-    ownership_paths = files.named("Digital.Content.Ownership", ".json")
-    if ownership_paths:
+    if files.source(DigitalContentOwnershipSourceRecord):
         recognized = True
-    for path in ownership_paths:
-        try:
-            value = cast("object", json.loads(path.read_text(encoding="utf-8-sig")))
-            if not isinstance(value, dict):
-                raise TypeError("expected a JSON object")
-            data = cast("dict[str, object]", value)
-            resource_value = data.get("resource", {})
-            if not isinstance(resource_value, dict):
-                raise TypeError("resource must be an object")
-            resource = cast("dict[str, object]", resource_value)
-        except (OSError, UnicodeError, json.JSONDecodeError, AttributeError) as exc:
-            raise ExportError(f"cannot read {path}: {exc}") from exc
-        asin = clean(resource.get("ASIN"))
-        if not asin or not predicate(CanonicalKey(asin=asin)):
+    for ownership in files.records(DigitalContentOwnershipSourceRecord):
+        if not predicate(CanonicalKey(asin=ownership.resource_asin)):
             continue
-        kindle_asins.add(asin)
-        rights_value = data.get("rights", [])
-        rights = (
-            cast("list[object]", rights_value) if isinstance(rights_value, list) else []
+        kindle_asins.add(ownership.resource_asin)
+        event_type = _ORIGIN_EVENT_TYPES.get(ownership.rights_origin_type)
+        if event_type is None:
+            continue
+        catalog.add_kindle(
+            KindleAcquisitionRecord(
+                asin=ownership.resource_asin,
+                event_type=event_type,
+                timestamp=ownership.rights_acquired_date,
+            ),
         )
-        for right_value in rights:
-            if not isinstance(right_value, dict):
-                continue
-            right = cast("dict[str, object]", right_value)
-            if clean(right.get("rightType")).casefold() != "download":
-                continue
-            origin_value = right.get("origin", {})
-            if not isinstance(origin_value, dict):
-                continue
-            origin = cast("dict[str, object]", origin_value)
-            event_type = _ORIGIN_EVENT_TYPES.get(
-                clean(origin.get("originType")).casefold(),
-            )
-            if event_type is None:
-                continue
-            catalog.add_kindle(
-                KindleAcquisitionRecord(
-                    asin=asin,
-                    event_type=event_type,
-                    timestamp=_parse_timestamp(right.get("acquiredDate")),
-                ),
-            )
 
     if files.source(CustomerRelationshipIndexSourceRecord):
         recognized = True
@@ -311,16 +284,6 @@ def _assemble_acquisition_records(
     if not recognized:
         raise ExportError(f"no recognized Kindle export files found in {root}")
     return catalog
-
-
-def _parse_timestamp(value: object) -> datetime | None:
-    timestamp = clean(value)
-    if not timestamp:
-        return None
-    try:
-        return datetime.fromisoformat(timestamp)
-    except ValueError:
-        return None
 
 
 def _earlier(candidate: datetime | None, existing: datetime | None) -> bool:
