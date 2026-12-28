@@ -5,7 +5,7 @@ from __future__ import annotations
 import csv
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 from .books import CanonicalKey, CanonicalKeyPredicate, clean
@@ -14,6 +14,7 @@ from .dataset import (
     DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
+    TitleCompletionSourceRecord,
 )
 from .export import ExportError, ExportFiles, ExportPath
 
@@ -53,7 +54,9 @@ class BookReading:
     auto_mark_as_read_records: list[AutoMarkAsReadSourceRecord] = field(
         default_factory=lambda: [],
     )
-    completion_records: list[TitleCompletionRecord] = field(default_factory=lambda: [])
+    completion_records: list[TitleCompletionSourceRecord] = field(
+        default_factory=lambda: [],
+    )
 
     @property
     def device_sessions_summary(self) -> DeviceSessionsSummary | None:
@@ -127,15 +130,6 @@ class WhispersyncRecord:
     third_party_device: str
 
 
-@dataclass(frozen=True)
-class TitleCompletionRecord:
-    asin: str
-    completed_on: date | None
-    completion_type: str
-    product_name: str
-    personal_document_id: str
-
-
 # Source record collection
 
 
@@ -165,7 +159,7 @@ class ReadingSourceCatalog:
     def add_auto_mark_as_read(self, record: AutoMarkAsReadSourceRecord) -> None:
         self._for_asin(record.asin).auto_mark_as_read_records.append(record)
 
-    def add_completion(self, record: TitleCompletionRecord) -> None:
+    def add_completion(self, record: TitleCompletionSourceRecord) -> None:
         self._for_asin(record.asin).completion_records.append(record)
 
     def records(self) -> Iterator[BookReading]:
@@ -255,25 +249,10 @@ def _assemble_reading_records(
         if predicate(CanonicalKey(asin=record.asin)):
             catalog.add_auto_mark_as_read(record)
 
-    paths = files.named("UserUniqueTitlesCompleted")
-    recognized |= bool(paths)
-    for row in _csv_rows(
-        paths,
-        lambda row: _row_completion_selected(row, predicate),
-    ):
-        parsed = _parse_completion_key(row.get("asin_date_and_content_type"))
-        if parsed is None:
-            continue
-        asin, completed_on, completion_type = parsed
-        catalog.add_completion(
-            TitleCompletionRecord(
-                asin=asin,
-                completed_on=completed_on,
-                completion_type=completion_type,
-                product_name=clean(row.get("product_name")),
-                personal_document_id=clean(row.get("personal_document_id")),
-            ),
-        )
+    recognized |= bool(files.source(TitleCompletionSourceRecord))
+    for record in files.records(TitleCompletionSourceRecord):
+        if predicate(CanonicalKey(asin=record.asin)):
+            catalog.add_completion(record)
 
     if not recognized:
         raise ExportError(f"no recognized Kindle reading files found in {root}")
@@ -302,14 +281,6 @@ def _row_key_selected(
     return key is not None and predicate(key)
 
 
-def _row_completion_selected(
-    row: dict[str, str],
-    predicate: CanonicalKeyPredicate,
-) -> bool:
-    parsed = _parse_completion_key(row.get("asin_date_and_content_type"))
-    return parsed is not None and predicate(CanonicalKey(asin=parsed[0]))
-
-
 def _whispersync_key(row: dict[str, str]) -> CanonicalKey | None:
     asin = clean(row.get("ASIN"))
     if asin:
@@ -319,19 +290,6 @@ def _whispersync_key(row: dict[str, str]) -> CanonicalKey | None:
         if document_id:
             return CanonicalKey(document_id=document_id)
     return None
-
-
-def _parse_completion_key(value: object) -> tuple[str, date, str] | None:
-    parts = clean(value).split("_", 2)
-    if len(parts) != 3:
-        return None
-    asin, date_text, completion_type = parts
-    if not asin or not completion_type:
-        return None
-    try:
-        return asin, date.fromisoformat(date_text), completion_type
-    except ValueError:
-        return None
 
 
 def _parse_timestamp(value: object) -> datetime | None:

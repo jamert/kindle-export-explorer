@@ -20,7 +20,6 @@ _OMITTED_RECORD_FIELDS = {
     "asin",
     "device_serial_number",
     "non_asin",
-    "personal_document_id",
     "product_name",
     "third_party_device",
 }

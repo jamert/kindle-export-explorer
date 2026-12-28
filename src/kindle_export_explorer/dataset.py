@@ -5,13 +5,14 @@ Source record descriptions and parsers definitions for used datasets.
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Self, cast
 
 from .parser import (
     ColumnNaming,
+    CSVParser,
     JSONParser,
     Rejected,
     RejectionReason,
@@ -180,6 +181,34 @@ class AutoMarkAsReadSourceRecord:
     content_type: str
 
 
+@dataclass(frozen=True, slots=True)
+class TitleCompletionSourceRecord:
+    asin: ASIN
+    completed_on: date
+    completion_type: str
+
+
+def parse_title_completion(
+    row: Mapping[str, str],
+) -> TitleCompletionSourceRecord | Rejected:
+    value = row.get("asin_date_and_content_type", "").strip()
+    try:
+        asin_text, date_text, completion_type = value.split("_", 2)
+        asin = ASIN(asin_text)
+        completed_on = date.fromisoformat(date_text)
+    except ValueError:
+        return Rejected(RejectionReason.CONVERSION)
+
+    if not completion_type:
+        return Rejected(RejectionReason.CONVERSION)
+
+    return TitleCompletionSourceRecord(
+        asin=asin,
+        completed_on=completed_on,
+        completion_type=completion_type,
+    )
+
+
 class ResourceType(StrEnum):
     KINDLE_EBOOK = "KindleEBook"
     KINDLE_EBOOK_SAMPLE = "KindleEBookSample"
@@ -308,6 +337,12 @@ def first_matching(items: object, *, key: str, value: str) -> Mapping[str, objec
             return candidate
     return {}
 
+
+register_source_record(
+    TitleCompletionSourceRecord,
+    filename_pattern="UserUniqueTitlesCompleted",
+    parser=CSVParser(parse_title_completion),
+)
 
 register_source_record(
     DigitalContentOwnershipSourceRecord,

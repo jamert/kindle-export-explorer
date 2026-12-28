@@ -156,7 +156,7 @@ ReadingInsightsSessionSourceRecord ──┤
 WhispersyncRecord ───────────────────┤
 ReadingActionContainerSourceRecord ──┼─> BookReading (grouped by CanonicalKey)
 AutoMarkAsReadSourceRecord ──────────┤
-TitleCompletionRecord ───────────────┘
+TitleCompletionSourceRecord ─────────┘
 ```
 
 `BookReading` has one list per source record type. It does not yet expose a canonical

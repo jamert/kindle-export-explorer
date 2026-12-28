@@ -1,4 +1,4 @@
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -21,6 +21,7 @@ from kindle_export_explorer.dataset import (
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
     ResourceType,
+    TitleCompletionSourceRecord,
 )
 from kindle_export_explorer.parser import Rejected, RejectionReason
 from tests.parser_helpers import csv_parser_for, json_parser_for
@@ -376,6 +377,32 @@ def test_auto_mark_as_read_maps_active_asin_and_creation_timestamp() -> None:
         asin=ASIN("BOOK000001"),
         created_at=datetime(2024, 1, 1, 10, 5, 5, tzinfo=UTC),
         content_type="E-Book",
+    )
+
+
+def test_title_completion_splits_only_the_first_two_underscores() -> None:
+    parse = csv_parser_for(TitleCompletionSourceRecord)
+    record = parse({"asin_date_and_content_type": " BOOK000001_2024-01-01_TEST_TYPE "})
+    assert record == TitleCompletionSourceRecord(
+        asin=ASIN("BOOK000001"),
+        completed_on=date(2024, 1, 1),
+        completion_type="TEST_TYPE",
+    )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        "invalid",
+        "SHORT_2024-01-01_AUTOMATIC",
+        "BOOK000001_2024-02-30_AUTOMATIC",
+        "BOOK000001_2024-01-01_",
+    ],
+)
+def test_title_completion_rejects_invalid_compound_values(value: str) -> None:
+    parse = csv_parser_for(TitleCompletionSourceRecord)
+    assert parse({"asin_date_and_content_type": value}) == Rejected(
+        RejectionReason.CONVERSION
     )
 
 

@@ -10,6 +10,7 @@ from kindle_export_explorer import (
     DeviceReadingSessionSourceRecord,
     ReadingActionContainerSourceRecord,
     ReadingInsightsSessionSourceRecord,
+    TitleCompletionSourceRecord,
     reconstruct_reading,
 )
 from kindle_export_explorer.cli import overview as overview_main
@@ -327,6 +328,7 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert len(book.auto_mark_as_read_records) == 1
     assert isinstance(book.auto_mark_as_read_records[0], AutoMarkAsReadSourceRecord)
     assert len(book.completion_records) == 1
+    assert isinstance(book.completion_records[0], TitleCompletionSourceRecord)
     assert book.completion_records[0].completed_on == date(2024, 1, 1)
     assert book.completion_records[0].completion_type == "AUTOMATIC"
 
@@ -387,9 +389,9 @@ def test_collects_source_records_by_canonical_key(tmp_path: Path) -> None:
     assert output["auto_mark_as_read_records"] == [
         {"created_at": "2024-01-01T10:05:05Z", "content_type": "E-Book"}
     ]
-    assert output["completion_records"][0]["completed_on"] == "2024-01-01"
-    assert "product_name" not in output["completion_records"][0]
-    assert "personal_document_id" not in output["completion_records"][0]
+    assert output["completion_records"] == [
+        {"completed_on": "2024-01-01", "completion_type": "AUTOMATIC"}
+    ]
 
     overview_result = CliRunner().invoke(overview_main, [str(tmp_path)])
     assert overview_result.exit_code == 0
