@@ -15,12 +15,12 @@ from .books import (
     CanonicalKeyPredicate,
     DigitalOwnership,
     DocumentRecord,
-    ExportError,
     KindleBookRecord,
     PrintBookRecord,
     Series,
     reconstruct_books,
 )
+from .export import ExportError
 from .reading import (
     AutoMarkAsReadRecord,
     BookReading,

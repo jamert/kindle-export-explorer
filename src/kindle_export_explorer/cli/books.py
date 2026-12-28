@@ -16,11 +16,10 @@ from ..books import (
     BookCanonical,
     BooksSelector,
     CanonicalKey,
-    ExportError,
     reconstruct_books,
 )
+from ..export import ExportError, resolve_export_path
 from ..formatting import format_datetime
-from ..paths import resolve_export_path
 from .utils import keys_predicate, parse_identifiers
 
 __all__ = ["books"]

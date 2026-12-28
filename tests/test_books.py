@@ -12,11 +12,7 @@ from kindle_export_explorer import (
     KindleBookRecord,
     PrintBookRecord,
 )
-from kindle_export_explorer.books import (
-    BooksSelector,
-    normalize_sharded_path,
-    reconstruct_books,
-)
+from kindle_export_explorer.books import BooksSelector, reconstruct_books
 from kindle_export_explorer.cli import books as main
 
 
@@ -69,45 +65,6 @@ def test_canonicalization_service_keeps_source_record_types_separate() -> None:
     assert canonical_document.authors.names == ["Provider"]
     assert not hasattr(document, "genres")
     assert not hasattr(document, "marketplaces")
-
-
-def test_normalize_sharded_path_only_collapses_real_shard_groups(
-    tmp_path: Path,
-) -> None:
-    shards = tmp_path / "Digital.Content.Ownership"
-    shards.mkdir()
-    first = shards / "Digital.Content.Ownership.1.json"
-    second = shards / "Digital.Content.Ownership.2.json"
-    first.touch()
-    second.touch()
-
-    versioned = tmp_path / "dataset" / "CustomerGenres.17.42.csv"
-    versioned.parent.mkdir()
-    versioned.touch()
-
-    assert normalize_sharded_path(tmp_path, first) == (
-        "Digital.Content.Ownership/shard.json"
-    )
-    assert normalize_sharded_path(tmp_path, second) == (
-        "Digital.Content.Ownership/shard.json"
-    )
-    assert normalize_sharded_path(tmp_path, versioned) == (
-        "dataset/CustomerGenres.17.42.csv"
-    )
-
-    datasets = tmp_path / "datasets"
-    partition_paths: list[Path] = []
-    versions = (f"{major}.{minor}" for major, minor in zip(range(3), range(10, 13)))
-    for version in versions:
-        directory = datasets / f"CustomerAuthor.{version}"
-        directory.mkdir(parents=True)
-        partition = directory / f"CustomerAuthor.{version}.csv"
-        partition.touch()
-        partition_paths.append(partition)
-    for partition in partition_paths:
-        assert normalize_sharded_path(tmp_path, partition) == (
-            "datasets/CustomerAuthor.*/*.csv"
-        )
 
 
 def test_default_kindle_content_is_hidden_unless_requested(tmp_path: Path) -> None:

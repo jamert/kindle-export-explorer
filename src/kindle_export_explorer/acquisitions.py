@@ -8,18 +8,14 @@ from datetime import datetime
 from enum import StrEnum
 from pathlib import Path
 
-from .books import (
-    CanonicalKey,
-    CanonicalKeyPredicate,
-    ExportError,
-    ExportFiles,
-)
+from .books import CanonicalKey, CanonicalKeyPredicate
 from .dataset import (
     CustomerRelationshipIndexSourceRecord,
     DigitalContentOwnershipSourceRecord,
     DocumentMetadataSourceRecord,
     OriginType,
 )
+from .export import ExportError, ExportFiles
 
 # Canonical acquisition model
 

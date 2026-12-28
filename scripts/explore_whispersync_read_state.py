@@ -11,8 +11,8 @@ from collections.abc import Iterator
 from datetime import datetime
 from pathlib import Path
 
-from kindle_export_explorer.books import ExportFiles, clean
-from kindle_export_explorer.paths import ExportPath, resolve_export_path
+from kindle_export_explorer.books import clean
+from kindle_export_explorer.export import ExportFiles, ExportPath, resolve_export_path
 
 _ANNOTATION_TYPES = (
     "kindle.most_recent_read",

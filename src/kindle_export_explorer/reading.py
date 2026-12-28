@@ -8,14 +8,8 @@ from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
 
-from .books import (
-    CanonicalKey,
-    CanonicalKeyPredicate,
-    ExportError,
-    ExportFiles,
-    clean,
-)
-from .paths import ExportPath
+from .books import CanonicalKey, CanonicalKeyPredicate, clean
+from .export import ExportError, ExportFiles, ExportPath
 
 # Per-book reading record collection
 

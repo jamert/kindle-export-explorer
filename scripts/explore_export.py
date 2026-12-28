@@ -16,8 +16,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO, cast
 
-from kindle_export_explorer.books import ExportFiles, clean, normalize_sharded_path
-from kindle_export_explorer.paths import ExportPath, resolve_export_path
+from kindle_export_explorer.books import clean
+from kindle_export_explorer.export import (
+    ExportFiles,
+    ExportPath,
+    normalize_sharded_path,
+    resolve_export_path,
+)
 
 LOW_CARDINALITY_LIMIT = 10
 EXAMPLE_LIMIT = 5

@@ -8,9 +8,9 @@ from pathlib import Path
 import click
 
 from ..acquisitions import BookAcquisition, reconstruct_acquisitions
-from ..books import BookCanonical, BooksSelector, ExportError, reconstruct_books
+from ..books import BookCanonical, BooksSelector, reconstruct_books
+from ..export import ExportError, resolve_export_path
 from ..formatting import format_datetime
-from ..paths import resolve_export_path
 from ..resolutions import (
     ManualResolution,
     ReadStatus,

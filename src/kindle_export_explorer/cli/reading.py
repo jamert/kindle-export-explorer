@@ -10,9 +10,9 @@ from typing import Any
 
 import click
 
-from ..books import BooksSelector, CanonicalKey, ExportError, reconstruct_books
+from ..books import BooksSelector, CanonicalKey, reconstruct_books
+from ..export import ExportError, resolve_export_path
 from ..formatting import format_datetime
-from ..paths import resolve_export_path
 from ..reading import BookReading, reconstruct_reading
 from .utils import keys_predicate
 

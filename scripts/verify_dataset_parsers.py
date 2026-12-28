@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import TextIO
 
 from kindle_export_explorer import dataset
-from kindle_export_explorer.books import ExportError, ExportFiles
+from kindle_export_explorer.export import KINDLE_EXPORT_PATH, ExportError, ExportFiles
 from kindle_export_explorer.parser import (
     CSVParser,
     JSONParser,
@@ -26,7 +26,6 @@ from kindle_export_explorer.parser import (
     is_source_record,
     parser_for,
 )
-from kindle_export_explorer.paths import KINDLE_EXPORT_PATH
 
 # Whole-cell placeholders observed in the Kindle CSV export, plus N/A from
 # the parser fixtures. Keep status values such as "Not Interested" distinct.
